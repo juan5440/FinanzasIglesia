@@ -1,0 +1,16 @@
+# Archivos generados por Gradle, Kotlin y Android
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+
+# Configuración local de rutas del SDK (específica de cada PC)
+local.properties
+
+# Archivos temporales y de IDE
+.idea/
+*.iml
+*.log
+.DS_Store
+Thumbs.db
