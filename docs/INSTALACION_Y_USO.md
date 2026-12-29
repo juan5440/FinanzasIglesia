@@ -29,6 +29,15 @@
 6. **Sincronización local:** intercambio cifrado AES-256-GCM entre dos teléfonos en la misma red Wi-Fi o hotspot (puerto `8988`, código de 6 dígitos) con resolución manual de conflictos.
 7. **Respaldos cifrados (`.fibk`):** copia completa cifrada con tu frase (PBKDF2 + AES-256-GCM), restaurable desde *Más* o desde la pantalla de inicio de sesión.
 
+## 2b. Instalar en iPhone (PWA, sin App Store)
+
+1. Activar GitHub Pages en el repositorio: *Settings → Pages → Deploy from a branch → main / (root)*.
+2. Abrir `https://juan5440.github.io/FinanzasIglesia/` en **Safari** del iPhone.
+3. **Compartir → Agregar a pantalla de inicio → Agregar**. Abre a pantalla completa y funciona offline tras la primera carga.
+4. Hacer respaldos cifrados `.ravad` desde *Más → Respaldos cifrados*: los datos viven en el navegador del iPhone y no se sincronizan con la app Android.
+
+Detalle completo en [`PWA_IPHONE.md`](PWA_IPHONE.md).
+
 ## 3. Compilación y pruebas rápidas
 
 ```powershell

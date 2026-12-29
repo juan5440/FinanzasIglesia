@@ -2,7 +2,9 @@
 
 Aplicación Android nativa **offline-first** de control financiero interno para iglesias en El Salvador. Kotlin + Jetpack Compose + MVVM/Clean Architecture + Room (SQLite) + Hilt + DataStore. No requiere Internet, cuentas externas ni Firebase para funcionar.
 
-**APK compilado:** [`dist/FinanzasIglesia-debug.apk`](dist/FinanzasIglesia-debug.apk) (`com.finanzasiglesia`, versión `1.0.0-debug`, nombre visible **RAVAD** e icono adaptado desde `RAVAD.png`). El identificador de paquete se conserva para que la actualización se instale sobre la versión anterior sin desinstalar.
+**APK compilado (Android):** [`dist/FinanzasIglesia-debug.apk`](dist/FinanzasIglesia-debug.apk) (`com.finanzasiglesia`, versión `1.0.0-debug`, nombre visible **RAVAD** e icono adaptado desde `RAVAD.png`). El identificador de paquete se conserva para que la actualización se instale sobre la versión anterior sin desinstalar.
+
+**Versión para iPhone (PWA):** los archivos en la raíz (`index.html`, `app.js`, `exporters.js`, `styles.css`, `sw.js`, `manifest.webmanifest`, `icons/`) forman una PWA offline-first que se abre en Safari del iPhone y se agrega a la pantalla de inicio. Guía completa en [`docs/PWA_IPHONE.md`](docs/PWA_IPHONE.md). Un `.apk` no se puede instalar en iPhone; para iOS se usa esta PWA (sin App Store ni Apple Developer).
 
 ## Qué hace
 
@@ -25,6 +27,7 @@ Aplicación Android nativa **offline-first** de control financiero interno para 
 - [`docs/DIAGRAMAS.md`](docs/DIAGRAMAS.md): **diagramas nuevos y actualizados** (general, registro de entrada/salida, estados, filtros compactos, reportes con firmas, navegación, capas, sincronización, respaldos y ER).
 - [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md): decisiones, capas, numeración de movimientos, sincronización, respaldos, riesgos y puntos legales.
 - [`docs/MODELO_ER.md`](docs/MODELO_ER.md): modelo entidad-relación, columnas, índices e invariantes.
+- [`docs/PWA_IPHONE.md`](docs/PWA_IPHONE.md): instalación y uso de la PWA en iPhone (GitHub Pages, Safari, límites).
 
 ### Diagrama general (versión simplificada)
 
@@ -73,7 +76,7 @@ El APK debug se genera en `app\build\outputs\apk\debug\app-debug.apk` y una copi
 
 **Estado verificado en este entorno:** `assembleDebug` y `testDebugUnitTest` ejecutados correctamente; **54 pruebas unitarias, 0 fallos** (dinero, fechas, política de credenciales, cifrado de respaldos, comprobantes, hasher, planificador de mezcla, protocolo de sincronización, constructor de reportes, permisos/aislamiento, casos de uso de registro y exportadores CSV/XLSX). El APK firmado en modo debug pasa `apksigner verify --min-sdk-version 18` (esquemas v1 y v2); SHA-256 `7A44974EA7B26EC901C89FD4A3857B00CE8943729611416D82F4EB0B597BECBC`.
 
-**No se ejecutó en un dispositivo físico ni con pruebas instrumentadas** por falta de hardware/emulador en este entorno; la validación funcional en pantalla y la sincronización entre dos teléfonos reales quedan pendientes de probar en dispositivo.
+**PWA verificada en navegador:** registro único, entrada, salida, buscador plegable y generación de CSV / XLSX / PDF ejecutados sin errores de consola. **No se ejecutó en un iPhone físico ni en un Android físico desde este entorno**; la instalación en pantalla de inicio del iPhone y la sincronización entre dos teléfonos reales quedan pendientes de probar en dispositivo.
 
 ## Límites y seguridad
 

@@ -12,6 +12,8 @@ La app es un sistema de **control financiero interno** (libro de entradas, salid
 
 **Identidad de la app:** nombre visible **RAVAD**, icono adaptado desde `RAVAD.png` (PNG por densidad + icono adaptativo con zona segura), `applicationId = com.finanzasiglesia` sin cambios para que la actualización se instale sobre la versión anterior sin desinstalar ni perder datos.
 
+**Versión PWA para iPhone:** en la raíz del repositorio se incluye una PWA offline-first (`index.html`, `app.js`, `exporters.js`, `styles.css`, `sw.js`, `manifest.webmanifest`, `icons/`) que reimplementa el flujo simplificado con almacenamiento local, PBKDF2/Web Crypto, exportadores propios PDF/XLSX/CSV y respaldos cifrados `.ravad`. Se sirve por GitHub Pages e instalable desde Safari (*Agregar a pantalla de inicio*). No comparte la sincronización TCP local de Android; ver [`PWA_IPHONE.md`](PWA_IPHONE.md).
+
 ### Decisiones transversales
 
 | Tema | Decisión |

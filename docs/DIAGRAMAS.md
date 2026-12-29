@@ -2,7 +2,7 @@
 
 Documento único de diagramas acordes a la **versión simplificada**: registro único de primer ingreso (datos personales → iglesia y pastor → cargo → departamentos), registro solo de **entradas** (ofrendas, donaciones) y **salidas** (insumos para actividades, compras), **sin transferencias en la interfaz**, vista de movimientos con **botón de búsqueda plegable que no tapa la lista** y **reportes sencillos con firmas al final**. Nombre visible **RAVAD** con icono adaptado; `applicationId` conservado como `com.finanzasiglesia` para actualizar sin desinstalar.
 
-> Para el detalle técnico de reglas de mezcla, cifrado, numeración y riesgos, ver [`ARQUITECTURA.md`](ARQUITECTURA.md). Para tablas y columnas, ver [`MODELO_ER.md`](MODELO_ER.md).
+> Para el detalle técnico de reglas de mezcla, cifrado, numeración y riesgos, ver [`ARQUITECTURA.md`](ARQUITECTURA.md). Para tablas y columnas, ver [`MODELO_ER.md`](MODELO_ER.md). Para la versión de iPhone (PWA), ver [`PWA_IPHONE.md`](PWA_IPHONE.md).
 
 ---
 

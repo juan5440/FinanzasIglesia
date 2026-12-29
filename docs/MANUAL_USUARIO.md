@@ -142,5 +142,6 @@ Permite intercambiar datos entre dos teléfonos de la **misma iglesia** sin serv
   Los usuarios no administradores solo ven los departamentos donde fueron asignados como secretario/a o tesorero/a en *Más → Departamentos*.
 - **¿Dónde están las transferencias?**
   Se retiraron de la interfaz porque la iglesia no las utiliza. Solo existen entradas y salidas.
+- **¿Puedo usar RAVAD en un iPhone?** Sí, con la versión PWA: abra `https://juan5440.github.io/FinanzasIglesia/` en Safari y elija *Compartir → Agregar a pantalla de inicio*. Funciona sin Internet y guarda los datos en ese iPhone; haga respaldos cifrados `.ravad` y tenga en cuenta que no se sincroniza con la app Android. Vea [`PWA_IPHONE.md`](PWA_IPHONE.md).
 - **¿La aplicación sirve como contabilidad fiscal oficial?**
   No. Genera libros de control interno y exportaciones ordenadas en PDF/Excel/CSV con espacios para firma, para facilitar la revisión de tu contador.
