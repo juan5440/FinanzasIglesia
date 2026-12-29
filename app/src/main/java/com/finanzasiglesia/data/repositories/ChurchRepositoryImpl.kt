@@ -46,9 +46,7 @@ class ChurchRepositoryImpl @Inject constructor(
         val current = churchDao.getById(churchId) ?: throw AppException("Iglesia no encontrada.")
         val cleanName = name.trim()
         if (cleanName.length < 3) throw AppException("El nombre de la iglesia debe tener al menos 3 caracteres.")
-        if (address.trim().isBlank()) throw AppException("La dirección es obligatoria.")
-        if (municipality.trim().isBlank()) throw AppException("El municipio es obligatorio.")
-        if (department.trim().isBlank()) throw AppException("El departamento es obligatorio.")
+        if (pastorName.trim().length < 3) throw AppException("El nombre del pastor debe tener al menos 3 caracteres.")
         val now = System.currentTimeMillis()
         val updated = current.copy(
             name = cleanName, address = address.trim(), municipality = municipality.trim(),

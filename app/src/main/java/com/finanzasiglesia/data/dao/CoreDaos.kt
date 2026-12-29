@@ -202,6 +202,15 @@ interface DepartmentMemberDao {
     @Query("SELECT departmentId FROM department_members WHERE userId = :userId")
     suspend fun getDepartmentIdsByUser(userId: String): List<String>
 
+    @Query("SELECT * FROM department_members WHERE userId = :userId")
+    fun observeByUser(userId: String): Flow<List<DepartmentMemberEntity>>
+
+    @Query("SELECT * FROM department_members WHERE userId = :userId")
+    suspend fun getByUser(userId: String): List<DepartmentMemberEntity>
+
+    @Query("SELECT * FROM department_members WHERE churchId = :churchId")
+    fun observeByChurch(churchId: String): Flow<List<DepartmentMemberEntity>>
+
     @Query("SELECT * FROM department_members WHERE departmentId = :departmentId AND userId = :userId LIMIT 1")
     suspend fun getMembership(departmentId: String, userId: String): DepartmentMemberEntity?
 

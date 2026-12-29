@@ -12,6 +12,8 @@ interface SessionRepository {
     suspend fun requireSession(): UserSession
     suspend fun requireContext(): UserContext
     suspend fun start(userId: String)
+    suspend fun selectDepartment(departmentId: String)
+    suspend fun clearActiveDepartment()
     suspend fun clear()
     suspend fun checkInactivity()
     suspend fun markBackground()

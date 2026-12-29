@@ -26,6 +26,7 @@ import com.finanzasiglesia.domain.model.FundStatus
 import com.finanzasiglesia.domain.model.MemberRole
 import com.finanzasiglesia.domain.model.PeriodStatus
 import com.finanzasiglesia.domain.model.PermissionCode
+import com.finanzasiglesia.domain.model.RegisterRequest
 import com.finanzasiglesia.domain.model.SetupRequest
 import com.finanzasiglesia.domain.model.TransactionType
 import com.finanzasiglesia.domain.model.UserRole
@@ -36,11 +37,13 @@ import com.finanzasiglesia.domain.repository.SessionRepository
 import com.finanzasiglesia.domain.security.CredentialPolicy
 import com.finanzasiglesia.domain.security.PasswordHasher
 import com.finanzasiglesia.util.Constants
+import com.finanzasiglesia.util.DateUtils
 import com.finanzasiglesia.util.Money
 import com.finanzasiglesia.util.normalizedUsername
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -111,8 +114,209 @@ class AuthRepositoryImpl @Inject constructor(
             )
         )
         session.start(user.id)
-        return session.currentSession() ?: sessionBuilder.buildSession(user.id)
+        val built = sessionBuilder.buildSession(user.id, null)
             ?: throw AppException("No se pudo iniciar la sesión. Verifique que la cuenta esté activa.")
+        if (built.activeDepartmentId != null) {
+            session.selectDepartment(built.activeDepartmentId)
+        }
+        return session.currentSession() ?: built
+    }
+
+    override suspend fun registerUser(request: RegisterRequest, switchSession: Boolean): UserSession {
+        val now = System.currentTimeMillis()
+        val username = request.username.normalizedUsername()
+        val fullName = request.fullName.trim()
+        if (fullName.length < 3) throw AppException("El nombre completo debe tener al menos 3 caracteres.")
+        if (request.departments.isEmpty()) throw AppException("Debe pertenecer al menos a un departamento.")
+
+        val userId = UUID.randomUUID().toString()
+        val resolvedDeptIds = mutableListOf<String>()
+
+        db.withTransaction {
+            if (authDao.countByUsernameExcluding(username, "") > 0) {
+                throw AppException("El usuario \"$username\" ya existe. Elija otro nombre de usuario.")
+            }
+
+            val existingChurches = churchDao.getAll()
+            val matchedChurch = when {
+                !request.churchId.isNullOrBlank() -> churchDao.getById(request.churchId)
+                    ?: throw AppException("La iglesia seleccionada no existe.")
+                else -> existingChurches.firstOrNull {
+                    it.name.equals(request.churchName.trim(), ignoreCase = true)
+                }
+            }
+
+            val churchId: String
+            if (matchedChurch != null) {
+                if (matchedChurch.status != ChurchStatus.ACTIVA.name) {
+                    throw AppException("La iglesia seleccionada está inactiva y no admite nuevos registros.")
+                }
+                churchId = matchedChurch.id
+                if (matchedChurch.pastorName.isBlank() && request.pastorName.trim().isNotBlank()) {
+                    churchDao.update(matchedChurch.copy(pastorName = request.pastorName.trim(), updatedAt = now))
+                }
+            } else {
+                val cleanChurch = request.churchName.trim()
+                val cleanPastor = request.pastorName.trim()
+                if (cleanChurch.length < 3) throw AppException("El nombre de la iglesia debe tener al menos 3 caracteres.")
+                if (cleanPastor.length < 3) throw AppException("El nombre del pastor debe tener al menos 3 caracteres.")
+
+                churchId = UUID.randomUUID().toString()
+                val church = ChurchEntity(
+                    id = churchId,
+                    name = cleanChurch,
+                    address = "",
+                    municipality = "",
+                    department = "",
+                    contactPhone = "",
+                    contactEmail = "",
+                    pastorName = cleanPastor,
+                    status = ChurchStatus.ACTIVA.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                churchDao.insert(church)
+
+                Constants.DEFAULT_INCOME_CATEGORIES.forEach { name ->
+                    categoryDao.insert(
+                        TransactionCategoryEntity(
+                            id = UUID.randomUUID().toString(), churchId = churchId, name = name,
+                            type = TransactionType.INGRESO.name, isDefault = true, active = true,
+                            createdAt = now, updatedAt = now
+                        )
+                    )
+                }
+                Constants.DEFAULT_EXPENSE_CATEGORIES.forEach { name ->
+                    categoryDao.insert(
+                        TransactionCategoryEntity(
+                            id = UUID.randomUUID().toString(), churchId = churchId, name = name,
+                            type = TransactionType.EGRESO.name, isDefault = true, active = true,
+                            createdAt = now, updatedAt = now
+                        )
+                    )
+                }
+
+                val year = DateUtils.today().year
+                val period = AccountingPeriodEntity(
+                    id = UUID.randomUUID().toString(),
+                    churchId = churchId,
+                    name = "Período $year",
+                    startDate = DateUtils.startOfDayUtc(LocalDate.of(year, 1, 1)),
+                    endDate = DateUtils.endOfDayUtc(LocalDate.of(year, 12, 31)),
+                    status = PeriodStatus.ABIERTO.name,
+                    createdAt = now,
+                    updatedAt = now,
+                    updatedBy = userId
+                )
+                periodDao.insert(period)
+
+                auditWriter.log(churchId, userId, null, "CONFIGURACION_INICIAL", "IGLESIA", churchId, afterJson = json.encodeAudit(church), now = now)
+                auditWriter.log(churchId, userId, null, "CREAR_PERIODO", "PERIODO", period.id, afterJson = json.encodeAudit(period), now = now)
+            }
+
+            val user = newUser(
+                id = userId,
+                churchId = churchId,
+                fullName = fullName,
+                position = request.position.trim().ifBlank { request.role.label },
+                username = username,
+                password = request.password,
+                pin = request.pin,
+                role = request.role,
+                now = now
+            )
+            authDao.insertUser(user)
+            insertPermissions(user.id, defaultPermissionsFor(request.role))
+            auditWriter.log(churchId, userId, null, "REGISTRAR_USUARIO", "USUARIO", user.id, afterJson = user.toAuditJson(), now = now)
+
+            val existingDepartments = departmentDao.getRowsByChurch(churchId).map { it.department }
+            request.departments.forEach { deptDraft ->
+                val matchedDept = when {
+                    !deptDraft.departmentId.isNullOrBlank() -> existingDepartments.firstOrNull { it.id == deptDraft.departmentId }
+                    else -> existingDepartments.firstOrNull { it.name.equals(deptDraft.name.trim(), ignoreCase = true) }
+                }
+
+                val deptId: String
+                if (matchedDept != null) {
+                    if (matchedDept.status != DepartmentStatus.ACTIVO.name) {
+                        throw AppException("El departamento \"${matchedDept.name}\" está inactivo.")
+                    }
+                    deptId = matchedDept.id
+                    val updatedDept = when {
+                        deptDraft.role == MemberRole.SECRETARIO && matchedDept.secretaryUserId == null ->
+                            matchedDept.copy(secretaryUserId = userId, updatedAt = now, updatedBy = userId)
+                        deptDraft.role == MemberRole.TESORERO && matchedDept.treasurerUserId == null ->
+                            matchedDept.copy(treasurerUserId = userId, updatedAt = now, updatedBy = userId)
+                        else -> null
+                    }
+                    if (updatedDept != null) {
+                        departmentDao.update(updatedDept)
+                    }
+                } else {
+                    val cleanDeptName = deptDraft.name.trim()
+                    if (cleanDeptName.length < 3) {
+                        throw AppException("El nombre del departamento debe tener al menos 3 caracteres.")
+                    }
+                    deptId = UUID.randomUUID().toString()
+                    val newDept = DepartmentEntity(
+                        id = deptId,
+                        churchId = churchId,
+                        name = cleanDeptName,
+                        description = "",
+                        secretaryUserId = if (deptDraft.role == MemberRole.SECRETARIO) userId else null,
+                        treasurerUserId = if (deptDraft.role == MemberRole.TESORERO) userId else null,
+                        status = DepartmentStatus.ACTIVO.name,
+                        createdAt = now,
+                        updatedAt = now,
+                        updatedBy = userId
+                    )
+                    departmentDao.insert(newDept)
+                    auditWriter.log(churchId, userId, deptId, "CREAR_DEPARTAMENTO", "DEPARTAMENTO", deptId, afterJson = json.encodeAudit(newDept), now = now)
+
+                    val defaultFund = FundEntity(
+                        id = UUID.randomUUID().toString(),
+                        churchId = churchId,
+                        departmentId = deptId,
+                        name = "Fondo general",
+                        description = "Fondo inicial del departamento",
+                        initialBalanceCents = 0L,
+                        status = FundStatus.ACTIVO.name,
+                        createdAt = now,
+                        updatedAt = now,
+                        updatedBy = userId
+                    )
+                    fundDao.insert(defaultFund)
+                    auditWriter.log(churchId, userId, deptId, "CREAR_FONDO", "FONDO", defaultFund.id, afterJson = json.encodeAudit(defaultFund), now = now)
+                }
+
+                resolvedDeptIds += deptId
+                memberDao.upsert(
+                    DepartmentMemberEntity(
+                        id = UUID.randomUUID().toString(),
+                        churchId = churchId,
+                        departmentId = deptId,
+                        userId = userId,
+                        role = deptDraft.role.name,
+                        joinedAt = now,
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+
+        if (switchSession) {
+            session.start(userId)
+            if (resolvedDeptIds.size == 1) {
+                session.selectDepartment(resolvedDeptIds.first())
+            } else {
+                session.clearActiveDepartment()
+            }
+            return session.currentSession()
+                ?: sessionBuilder.buildSession(userId, resolvedDeptIds.singleOrNull())
+                ?: throw AppException("La cuenta se registró, pero no se pudo iniciar la sesión.")
+        }
+        return sessionBuilder.buildSession(userId, resolvedDeptIds.singleOrNull())
+            ?: throw AppException("La cuenta se registró, pero no se pudo cargar el perfil.")
     }
 
     override suspend fun logout() {

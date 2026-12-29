@@ -14,8 +14,8 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Exportador PDF nativo (android.graphics.pdf.PdfDocument) en A4 horizontal.
- * Incluye encabezado, resumen financiero, tablas de categorías, fondos y movimientos,
- * bloque de firmas, nota legal y pie de página con numeración.
+ * Incluye encabezado, resumen sencillo, lista de movimientos, bloque de firmas,
+ * nota legal y pie de página con numeración.
  */
 object PdfReportExporter {
     private const val PAGE_W = 842
@@ -85,8 +85,6 @@ object PdfReportExporter {
             newPage()
             drawCoverHeader()
             drawSummaryBoxes()
-            drawCategoryTable()
-            drawFundTable()
             drawMovementsTable()
             drawSignaturesAndLegal()
             finishCurrentPage()
@@ -199,20 +197,18 @@ object PdfReportExporter {
             val boxes: List<Triple<String, String, Int>> = if (s.openingCents != null) {
                 listOf(
                     Triple("SALDO INICIAL", Money.format(s.openingCents), NAVY),
-                    Triple("INGRESOS", Money.format(s.incomeCents), GREEN),
-                    Triple("EGRESOS", Money.format(s.expenseCents), RED),
+                    Triple("ENTRADAS", Money.format(s.incomeCents), GREEN),
+                    Triple("SALIDAS", Money.format(s.expenseCents), RED),
                     Triple("SALDO FINAL", Money.format(s.closingCents ?: 0L), NAVY)
                 )
             } else {
                 listOf(
-                    Triple("INGRESOS", Money.format(s.incomeCents), GREEN),
-                    Triple("EGRESOS", Money.format(s.expenseCents), RED),
-                    Triple("TRANSFERENCIAS RECIBIDAS", Money.format(s.transferInCents), NAVY),
-                    Triple("TRANSFERENCIAS ENVIADAS", Money.format(s.transferOutCents), NAVY)
+                    Triple("ENTRADAS", Money.format(s.incomeCents), GREEN),
+                    Triple("SALIDAS", Money.format(s.expenseCents), RED)
                 )
             }
             val gap = 8f
-            val boxW = (contentW - gap * 3) / 4f
+            val boxW = (contentW - gap * (boxes.size - 1)) / boxes.size
             val boxH = 42f
             ensure(boxH + 24f)
             boxes.forEachIndexed { i, (label, value, color) ->
@@ -224,8 +220,7 @@ object PdfReportExporter {
             }
             y += boxH + 7f
             val counts = textPaint(MUTED, 7.2f)
-            val countsText = "Movimientos en el período: ${s.confirmedCount} confirmados · ${s.correctedCount} corregidos (reemplazados) · ${s.annulledCount} anulados. " +
-                "Solo los confirmados afectan los saldos. Las transferencias no son ingresos ni egresos de la iglesia."
+            val countsText = "Movimientos del período: ${s.confirmedCount} confirmados · ${s.correctedCount} corregidos · ${s.annulledCount} anulados. Solo los confirmados suman en el resumen."
             wrap(countsText, counts, contentW).forEach { line ->
                 c.drawText(line, MARGIN, y + 7f, counts)
                 y += 9f
@@ -299,50 +294,13 @@ object PdfReportExporter {
             y += 12f
         }
 
-        private fun drawCategoryTable() {
-            val rows = report.categoryTotals.map { c ->
-                Row(
-                    cells = listOf(c.type.label, c.name, c.count.toString(), Money.format(c.totalCents)),
-                    colors = listOf(if (c.type == TransactionType.INGRESO) GREEN else RED, TEXT, TEXT, TEXT)
-                )
-            }
-            drawTable(
-                title = "RESUMEN POR CATEGORÍA (solo movimientos confirmados)",
-                headers = listOf("Tipo", "Categoría", "Cantidad", "Total"),
-                widths = listOf(80f, 496f, 90f, 120f),
-                rightAligned = setOf(2, 3),
-                rows = rows,
-                emptyMessage = "No hay ingresos ni egresos confirmados en el período seleccionado."
-            )
-        }
-
-        private fun drawFundTable() {
-            val rows = report.fundTotals.map { f ->
-                Row(
-                    cells = listOf(
-                        f.departmentName, f.fundName, Money.format(f.incomeCents), Money.format(f.expenseCents),
-                        Money.format(f.transferInCents), Money.format(f.transferOutCents), Money.format(f.netCents)
-                    ),
-                    colors = listOf(TEXT, TEXT, GREEN, RED, TEXT, TEXT, if (f.netCents < 0) RED else NAVY)
-                )
-            }
-            drawTable(
-                title = "RESUMEN POR FONDO (solo movimientos confirmados)",
-                headers = listOf("Departamento", "Fondo", "Ingresos", "Egresos", "Transf. recibidas", "Transf. enviadas", "Efecto neto"),
-                widths = listOf(122f, 178f, 84f, 84f, 104f, 104f, 110f),
-                rightAligned = setOf(2, 3, 4, 5, 6),
-                rows = rows,
-                emptyMessage = "No hay fondos en el alcance de este reporte."
-            )
-        }
-
         private fun drawMovementsTable() {
-            val widths = listOf(46f, 86f, 62f, 46f, 82f, 82f, 64f, 236f, 82f)
+            val widths = listOf(48f, 86f, 66f, 56f, 320f, 110f, 100f)
             val rows = report.transactions.map { t ->
                 val confirmed = t.status == TransactionStatus.CONFIRMADO
                 val amountColor = when {
                     !confirmed -> MUTED
-                    t.type == TransactionType.INGRESO || t.type == TransactionType.TRANSFERENCIA_ENTRADA -> GREEN
+                    t.type.isIncome -> GREEN
                     else -> RED
                 }
                 val amountText = if (confirmed) Money.formatSigned(t.signedAmountCents) else Money.format(t.amountCents)
@@ -351,26 +309,29 @@ object PdfReportExporter {
                     TransactionStatus.CORREGIDO -> MUTED
                     TransactionStatus.ANULADO -> RED
                 }
+                val detail = buildString {
+                    if (!t.categoryName.isNullOrBlank()) append("${t.categoryName}: ")
+                    append(t.description)
+                    if (!t.beneficiary.isNullOrBlank()) append(" · Beneficiario: ${t.beneficiary}")
+                }
                 Row(
                     cells = listOf(
                         DateUtils.formatDate(t.date),
                         t.movementNumber,
                         t.type.label,
                         t.status.label,
-                        t.departmentName,
-                        t.fundName,
-                        t.categoryName ?: "—",
-                        if (t.beneficiary.isNullOrBlank()) t.description else "${t.description} · Beneficiario: ${t.beneficiary}",
+                        detail,
+                        t.responsibleName,
                         amountText
                     ),
-                    colors = listOf(TEXT, TEXT, TEXT, statusColor, TEXT, TEXT, TEXT, TEXT, amountColor)
+                    colors = listOf(TEXT, TEXT, TEXT, statusColor, TEXT, TEXT, amountColor)
                 )
             }
             drawTable(
-                title = "DETALLE DE MOVIMIENTOS (incluye corregidos y anulados para trazabilidad)",
-                headers = listOf("Fecha", "N.º movimiento", "Tipo", "Estado", "Departamento", "Fondo", "Categoría", "Descripción", "Monto"),
+                title = "MOVIMIENTOS DEL PERÍODO",
+                headers = listOf("Fecha", "N.º movimiento", "Tipo", "Estado", "Descripción", "Responsable", "Monto"),
                 widths = widths,
-                rightAligned = setOf(8),
+                rightAligned = setOf(6),
                 rows = rows,
                 emptyMessage = "No hay movimientos registrados en el período seleccionado."
             )

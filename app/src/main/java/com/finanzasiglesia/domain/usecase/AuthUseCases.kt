@@ -2,14 +2,84 @@ package com.finanzasiglesia.domain.usecase
 
 import com.finanzasiglesia.domain.AppException
 import com.finanzasiglesia.domain.model.FundDraft
+import com.finanzasiglesia.domain.model.RegisterDepartmentDraft
+import com.finanzasiglesia.domain.model.RegisterRequest
 import com.finanzasiglesia.domain.model.SetupRequest
 import com.finanzasiglesia.domain.model.UserSession
 import com.finanzasiglesia.domain.repository.AuthRepository
+import com.finanzasiglesia.domain.repository.SessionRepository
 import com.finanzasiglesia.domain.security.CredentialPolicy
 import com.finanzasiglesia.util.DateUtils
 import com.finanzasiglesia.util.Money
 import com.finanzasiglesia.util.appRunCatching
 import javax.inject.Inject
+
+class RegisterUserUseCase @Inject constructor(
+    private val authRepository: AuthRepository
+) {
+    suspend operator fun invoke(request: RegisterRequest): Result<UserSession> = appRunCatching {
+        val fullName = request.fullName.trim()
+        if (fullName.length < 3) throw AppException("El nombre completo debe tener al menos 3 caracteres.")
+        CredentialPolicy.validateUsername(request.username)?.let { throw AppException(it) }
+        CredentialPolicy.validatePassword(request.password, "La contraseña")?.let { throw AppException(it) }
+        val pin = request.pin?.trim()?.takeIf { it.isNotBlank() }
+        if (pin != null) CredentialPolicy.validatePin(pin)?.let { throw AppException(it) }
+
+        val creatingChurch = request.churchId.isNullOrBlank()
+        val churchName = request.churchName.trim()
+        val pastorName = request.pastorName.trim()
+        if (creatingChurch) {
+            if (churchName.length < 3) throw AppException("El nombre de la iglesia debe tener al menos 3 caracteres.")
+            if (pastorName.length < 3) throw AppException("Indique el nombre del pastor de la iglesia (mínimo 3 caracteres).")
+        }
+
+        if (request.departments.isEmpty()) {
+            throw AppException("Agregue al menos un departamento al que pertenece.")
+        }
+        val cleanedDepts = request.departments.mapIndexed { index, dept ->
+            val cleanName = dept.name.trim()
+            if (dept.departmentId.isNullOrBlank() && cleanName.length < 3) {
+                throw AppException("El nombre del departamento #${index + 1} debe tener al menos 3 caracteres.")
+            }
+            RegisterDepartmentDraft(
+                departmentId = dept.departmentId?.takeIf { it.isNotBlank() },
+                name = cleanName,
+                role = dept.role
+            )
+        }
+        val keys = cleanedDepts.map { it.departmentId ?: it.name.lowercase() }
+        if (keys.toSet().size != keys.size) {
+            throw AppException("No seleccione ni repita el mismo departamento más de una vez.")
+        }
+
+        authRepository.registerUser(
+            request.copy(
+                fullName = fullName,
+                username = request.username.trim().lowercase(),
+                pin = pin,
+                churchId = request.churchId?.takeIf { it.isNotBlank() },
+                churchName = churchName,
+                pastorName = pastorName,
+                position = request.position.trim().ifBlank { request.role.label },
+                departments = cleanedDepts
+            )
+        )
+    }
+}
+
+class SelectDepartmentUseCase @Inject constructor(
+    private val sessionRepository: SessionRepository
+) {
+    suspend operator fun invoke(departmentId: String): Result<Unit> = appRunCatching {
+        sessionRepository.selectDepartment(departmentId)
+    }
+}
+
+class SwitchDepartmentUseCase @Inject constructor(
+    private val sessionRepository: SessionRepository
+) {
+    suspend operator fun invoke() = sessionRepository.clearActiveDepartment()
+}
 
 class SetupChurchUseCase @Inject constructor(
     private val authRepository: AuthRepository

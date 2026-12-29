@@ -39,7 +39,7 @@ class RegisterIncomeUseCase @Inject constructor(
     ): Result<Transaction> = appRunCatching {
         val actor = session.requireContext()
         actor.require(PermissionCode.REGISTRAR_INGRESOS)
-        actor.requireDepartment(departmentId)
+        actor.requireActiveDepartment(departmentId)
         val amount = parseAmount(amountInput)
         repository.registerIncome(
             actorUserId = actor.userId,
@@ -77,7 +77,7 @@ class RegisterExpenseUseCase @Inject constructor(
     ): Result<Transaction> = appRunCatching {
         val actor = session.requireContext()
         actor.require(PermissionCode.REGISTRAR_EGRESOS)
-        actor.requireDepartment(departmentId)
+        actor.requireActiveDepartment(departmentId)
         val amount = parseAmount(amountInput)
         var authorizerId: String? = null
         if (authorizeOverspend) {
@@ -124,8 +124,8 @@ class RegisterTransferUseCase @Inject constructor(
         if (source.churchId != actor.churchId || destination.churchId != actor.churchId) {
             throw AppException("Los fondos seleccionados no pertenecen a su iglesia.")
         }
-        actor.requireDepartment(source.departmentId)
-        actor.requireDepartment(destination.departmentId)
+        actor.requireActiveDepartment(source.departmentId)
+        actor.requireActiveDepartment(destination.departmentId)
         val amount = parseAmount(amountInput)
         repository.registerTransfer(
             actorUserId = actor.userId,
@@ -165,10 +165,10 @@ class CorrectTransactionUseCase @Inject constructor(
         actor.require(PermissionCode.CORREGIR_MOVIMIENTOS)
         val original = repository.getTransaction(originalId) ?: throw AppException("El movimiento original no existe.")
         if (original.churchId != actor.churchId) throw AppException("El movimiento no pertenece a su iglesia.")
-        actor.requireDepartment(original.departmentId)
+        actor.requireActiveDepartment(original.departmentId)
         val fund = fundRepository.getFund(fundId) ?: throw AppException("El fondo seleccionado no existe.")
         if (fund.churchId != actor.churchId) throw AppException("El fondo no pertenece a su iglesia.")
-        actor.requireDepartment(fund.departmentId)
+        actor.requireActiveDepartment(fund.departmentId)
         val amount = parseAmount(amountInput)
         if (reason.trim().length < 5) throw AppException("Indique el motivo de la corrección (mínimo 5 caracteres).")
         var authorizerId: String? = null
@@ -205,7 +205,7 @@ class ReverseTransactionUseCase @Inject constructor(
         actor.require(PermissionCode.ANULAR_MOVIMIENTOS)
         val original = repository.getTransaction(transactionId) ?: throw AppException("El movimiento no existe.")
         if (original.churchId != actor.churchId) throw AppException("El movimiento no pertenece a su iglesia.")
-        actor.requireDepartment(original.departmentId)
+        actor.requireActiveDepartment(original.departmentId)
         if (reason.trim().length < 5) throw AppException("Indique el motivo de la anulación (mínimo 5 caracteres).")
         repository.reverseTransaction(actor.userId, transactionId, reason.trim())
     }

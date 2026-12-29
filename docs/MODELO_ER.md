@@ -2,6 +2,8 @@
 
 Base: SQLite gestionada por Room. Todos los IDs son UUID en `TEXT`. Las fechas son `INTEGER` (epoch millis). Los montos son `INTEGER` en centavos de USD. Los estados y tipos son `TEXT` con valores de enum controlados por la capa de dominio.
 
+> Versión 1.0 simplificada: la interfaz solo crea movimientos `INGRESO` (entradas: ofrendas, donaciones) y `EGRESO` (salidas: insumos para actividades, compras). Las columnas y tipos de transferencia se conservan únicamente para compatibilidad con datos históricos y respaldos. Diagramas actualizados en [`DIAGRAMAS.md`](DIAGRAMAS.md).
+
 ## Diagrama ER
 
 ```mermaid
@@ -222,14 +224,14 @@ erDiagram
 - `departments.secretaryUserId` y `treasurerUserId` son claves foráneas a `users` con `ON DELETE SET NULL`. Un mismo usuario no puede ser secretario y tesorero del mismo departamento. Ambos deben ser usuarios activos de la misma iglesia y con el rol correspondiente.
 - `department_members` relaciona usuarios con departamentos; los líderes asignados se reflejan aquí. `UNIQUE(departmentId, userId)`.
 - `funds` pertenece a un departamento de la misma iglesia. `UNIQUE(departmentId, name)`. El saldo inicial es inmutable una vez creado el fondo; los ajustes se hacen con movimientos.
-- `transaction_categories` es por iglesia y tipo (`INGRESO`/`EGRESO`). Se siembran categorías por defecto al configurar la iglesia.
+- `transaction_categories` es por iglesia y tipo (`INGRESO`/`EGRESO`). Al configurar la iglesia se siembran: entradas (`Ofrendas`, `Donaciones`, `Actividades`, `Diezmos`, `Aportes`, `Otros ingresos`) y salidas (`Insumos para actividades`, `Compras`, `Alimentación`, `Materiales`, `Servicios`, `Transporte`, `Mantenimiento`, `Ayuda social`, `Construcción`, `Otros gastos`).
 - `transactions`:
   - `fundId`, `departmentId`, `churchId` deben ser coherentes (el caso de uso lo valida; las FK lo garantizan parcialmente).
-  - `movementNumber` es único por iglesia. Formato: `ING-AAAA-000001`, `EGR-AAAA-000001`, `TRF-AAAA-000001`. Las correcciones usan sufijo `-C1`, `-C2` para no colisionar.
-  - `type ∈ {INGRESO, EGRESO, TRANSFERENCIA_SALIDA, TRANSFERENCIA_ENTRADA}`.
+  - `movementNumber` es único por iglesia. Formato implementado: `PREFIJO-AAAA-CCCC-NNNNNN`, donde `PREFIJO` es `ING` o `EGR` (`TRF` solo histórico), `AAAA` el año contable, `CCCC` los 4 primeros caracteres del ID de dispositivo y `NNNNNN` el consecutivo local por iglesia/año/prefijo. Las correcciones usan sufijo `-C1`, `-C2` para no colisionar.
+  - `type ∈ {INGRESO, EGRESO, TRANSFERENCIA_SALIDA, TRANSFERENCIA_ENTRADA}`; **la app v1.0 solo crea `INGRESO` y `EGRESO`**, los tipos de transferencia existen solo para lectura de datos previos.
   - `status ∈ {CONFIRMADO, CORREGIDO, ANULADO}`. Solo `CONFIRMADO` afecta saldos.
-  - `categoryId` aplica a ingresos/egresos; las transferencias no llevan categoría.
-  - `transferGroupId` comparte las dos patas de una transferencia y su anulación.
+  - `categoryId` es obligatorio para entradas y salidas; no se usa en transferencias históricas.
+  - `transferGroupId` solo se aplica a transferencias históricas (ambas patas se anulan juntas).
   - `replacesTransactionId` / `supersededByTransactionId` enlazan versiones por corrección.
   - `overspendAuthorizedBy` / `overspendJustification` documentan una autorización especial de sobre-giro.
   - No se permite `DELETE` de movimientos desde la aplicación.
@@ -256,7 +258,7 @@ erDiagram
 ## Invariantes verificadas por pruebas
 
 1. `saldo = saldoInicial + Σ(confirmados con signo)` en todo momento.
-2. Las transferencias no alteran ingresos/egresos totales ni el saldo total de la iglesia.
+2. No se crean transferencias desde la interfaz; si existen registros históricos, no alteran los totales de entradas/salidas ni el saldo total de la iglesia.
 3. Un egreso sin autorización no puede dejar el fondo en negativo.
 4. Los movimientos `CORREGIDO` y `ANULADO` no afectan saldos, pero permanecen en el historial.
 5. Un usuario nunca lee ni modifica datos de otra iglesia; fuera del rol admin, solo de sus departamentos.

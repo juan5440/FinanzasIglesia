@@ -22,7 +22,8 @@ import com.finanzasiglesia.presentation.admin.PeriodsScreen
 import com.finanzasiglesia.presentation.admin.UserFormScreen
 import com.finanzasiglesia.presentation.admin.UsersScreen
 import com.finanzasiglesia.presentation.auth.LoginScreen
-import com.finanzasiglesia.presentation.auth.SetupScreen
+import com.finanzasiglesia.presentation.auth.RegisterScreen
+import com.finanzasiglesia.presentation.auth.SelectDepartmentScreen
 import com.finanzasiglesia.presentation.auth.SplashScreen
 import com.finanzasiglesia.presentation.auth.WelcomeScreen
 import com.finanzasiglesia.presentation.backup.BackupsScreen
@@ -38,7 +39,6 @@ import com.finanzasiglesia.presentation.transactions.MoreScreen
 import com.finanzasiglesia.presentation.transactions.TransactionDetailScreen
 import com.finanzasiglesia.presentation.transactions.TransactionFormScreen
 import com.finanzasiglesia.presentation.transactions.TransactionsScreen
-import com.finanzasiglesia.presentation.transactions.TransferScreen
 import com.finanzasiglesia.presentation.theme.FinanzasTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,6 +51,7 @@ sealed interface RootState {
     data object Loading : RootState
     data object Setup : RootState
     data object Login : RootState
+    data object SelectDepartment : RootState
     data object Authenticated : RootState
 }
 
@@ -64,6 +65,8 @@ class RootViewModel @Inject constructor(
         churchRepository.observeChurches()
     ) { session, churches ->
         when {
+            session != null && session.activeDepartmentId == null &&
+                (!session.isAdmin || session.accessibleDepartments.size > 1) -> RootState.SelectDepartment
             session != null -> RootState.Authenticated
             churches.isEmpty() -> RootState.Setup
             else -> RootState.Login
@@ -78,20 +81,28 @@ fun AppRoot(rootViewModel: RootViewModel = hiltViewModel()) {
 
     LaunchedEffect(state) {
         val current = nav.currentDestination?.route
+        val authScreens = setOf(
+            Routes.SPLASH, Routes.WELCOME, Routes.REGISTER, Routes.LOGIN, Routes.SELECT_DEPARTMENT
+        )
         when (state) {
             RootState.Loading -> Unit
+            RootState.SelectDepartment -> {
+                if (current != Routes.SELECT_DEPARTMENT) {
+                    nav.navigate(Routes.SELECT_DEPARTMENT) { popUpTo(0) { inclusive = true }; launchSingleTop = true }
+                }
+            }
             RootState.Authenticated -> {
-                if (current != Routes.INICIO) {
+                if (current == null || current in authScreens) {
                     nav.navigate(Routes.INICIO) { popUpTo(0) { inclusive = true }; launchSingleTop = true }
                 }
             }
             RootState.Setup -> {
-                if (current != Routes.WELCOME && current != Routes.SETUP) {
+                if (current != Routes.WELCOME && current != Routes.REGISTER && current != Routes.LOGIN) {
                     nav.navigate(Routes.WELCOME) { popUpTo(0) { inclusive = true } }
                 }
             }
             RootState.Login -> {
-                if (current != Routes.LOGIN && current != Routes.WELCOME && current != Routes.SETUP) {
+                if (current != Routes.LOGIN && current != Routes.WELCOME && current != Routes.REGISTER) {
                     nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
                 }
             }
@@ -111,7 +122,7 @@ fun AppRoot(rootViewModel: RootViewModel = hiltViewModel()) {
             composable(Routes.SPLASH) { SplashScreen() }
             composable(Routes.WELCOME) {
                 WelcomeScreen(
-                    onSetup = { nav.navigate(Routes.SETUP) },
+                    onRegister = { nav.navigate(Routes.REGISTER) },
                     onLogin = {
                         if (!nav.popBackStack(Routes.LOGIN, false)) {
                             nav.navigate(Routes.LOGIN)
@@ -119,11 +130,14 @@ fun AppRoot(rootViewModel: RootViewModel = hiltViewModel()) {
                     }
                 )
             }
-            composable(Routes.SETUP) {
-                SetupScreen(onBack = { nav.popBackStack() })
+            composable(Routes.REGISTER) {
+                RegisterScreen(onBack = { nav.popBackStack() })
             }
             composable(Routes.LOGIN) {
-                LoginScreen(onRegister = { nav.navigate(Routes.WELCOME) })
+                LoginScreen(onRegister = { nav.navigate(Routes.REGISTER) })
+            }
+            composable(Routes.SELECT_DEPARTMENT) {
+                SelectDepartmentScreen()
             }
 
             composable(Routes.INICIO) {
@@ -137,18 +151,14 @@ fun AppRoot(rootViewModel: RootViewModel = hiltViewModel()) {
                 TransactionsScreen(
                     onSelectTab = { route -> navigateTab(route) },
                     onOpenTx = { nav.navigate(Routes.txDetail(it)) },
-                    onNew = { type ->
-                        if (type == "TRANSFERENCIA") nav.navigate(Routes.TRANSFER)
-                        else nav.navigate(Routes.txForm(type))
-                    }
+                    onNew = { type -> nav.navigate(Routes.txForm(type)) }
                 )
             }
             composable(Routes.FONDOS) {
                 FundsScreen(
                     onSelectTab = { route -> navigateTab(route) },
                     onNewFund = { dept -> nav.navigate(Routes.fundForm(deptId = dept)) },
-                    onEditFund = { id -> nav.navigate(Routes.fundForm(fundId = id)) },
-                    onTransfer = { nav.navigate(Routes.TRANSFER) }
+                    onEditFund = { id -> nav.navigate(Routes.fundForm(fundId = id)) }
                 )
             }
             composable(Routes.REPORTES) {
@@ -187,10 +197,6 @@ fun AppRoot(rootViewModel: RootViewModel = hiltViewModel()) {
             ) {
                 FundFormScreen(onBack = { nav.popBackStack() })
             }
-            composable(Routes.TRANSFER) {
-                TransferScreen(onBack = { nav.popBackStack() })
-            }
-
             composable(Routes.DEPARTMENTS) { DepartmentsScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.USERS) {
                 UsersScreen(

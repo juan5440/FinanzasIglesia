@@ -1,12 +1,14 @@
 # FINANZAS IGLESIA — Arquitectura técnica
 
-> Documento de diseño previo al desarrollo. Acompaña a la implementación de la Etapa 1 y siguientes.
+> Documentación técnica de la **versión 1.0 implementada**. Los diagramas completos y actualizados están en [`DIAGRAMAS.md`](DIAGRAMAS.md); el detalle de tablas en [`MODELO_ER.md`](MODELO_ER.md).
 
 ## 1. Resumen ejecutivo
 
 FINANZAS IGLESIA es una aplicación Android nativa, **offline-first**, para el control financiero interno de iglesias en El Salvador. Cada iglesia es un tenant lógico aislado. La app no requiere Internet para operar: autenticación, datos, comprobantes, reportes, respaldos y sincronización local funcionan en la red local o en el propio dispositivo.
 
-La app es un sistema de **control financiero interno** (libro de ingresos, egresos, movimientos, fondos y comprobantes). No sustituye la contabilidad formal ni garantiza por sí sola el cumplimiento tributario salvadoreño; se diseña para exportar información ordenada que un contador autorizado pueda revisar.
+La app es un sistema de **control financiero interno** (libro de entradas, salidas, movimientos, fondos y comprobantes). No sustituye la contabilidad formal ni garantiza por sí sola el cumplimiento tributario salvadoreño; se diseña para exportar información ordenada que un contador autorizado pueda revisar.
+
+**Simplificación de uso (versión 1.0):** la interfaz se limita a **entradas** (principalmente ofrendas y donaciones) y **salidas** (principalmente compra de insumos para actividades y compras). No se ofrece registro de transferencias en la interfaz porque la iglesia no las utiliza; el dominio y la base conservan el tipo por compatibilidad con datos y respaldos. La vista de movimientos usa una barra de búsqueda compacta siempre visible y filtros en una sola fila (tipo, categoría, estado) sin diálogos ni paneles que tapen la lista. Los reportes muestran encabezado, resumen de cuatro cifras, lista de movimientos y **firmas al final** (elaborado, revisado, autorizado) más la nota legal; lo mismo se exporta a PDF, Excel y CSV.
 
 ### Decisiones transversales
 
@@ -15,7 +17,7 @@ La app es un sistema de **control financiero interno** (libro de ingresos, egres
 | Dinero | Se almacena en **centavos de USD como `Long`**. Nunca `Double`/`Float`. |
 | Identificadores | **UUID v4** en texto para sincronización y respaldos. |
 | Fechas | `Long` epoch millis. Fechas contables normalizadas a medianoche UTC; visualización en `America/El Salvador`. |
-| Saldos | **Calculados**, no almacenados: `saldo = saldo inicial + ingresos + transferencias recibidas − egresos − transferencias enviadas`, solo movimientos `CONFIRMADO`. |
+| Saldos | **Calculados**, no almacenados: `saldo = saldo inicial + entradas − salidas` sobre movimientos `CONFIRMADO` (incluye el efecto de transferencias históricas si las hubiera). |
 | Movimientos | Inmutables en lo esencial: no se eliminan. Se **corrigen** (reemplazo versionado) o **anulan** (estado), conservando el original y auditoría. |
 | Iglesia/departamento | Toda consulta y mutación se filtra por `churchId` y por los departamentos accesibles del usuario. |
 | Sync | JSON cifrado con AES-256-GCM sobre TCP en red Wi-Fi local, emparejamiento por código de 6 dígitos. Sin servidores ni Firebase. |
@@ -103,17 +105,23 @@ FinanzasIglesia/
 │  │  ├─ backup/                  # BackupManager y DTOs
 │  │  ├─ export/                  # ReportData, PDF, XLSX, CSV
 │  │  └─ synchronization/         # SyncEngine, protocolo y transporte TCP
-│  ├─ security/                   # Utilidades de sesión / dispositivo
+│  ├─ domain/security/            # Contratos de hashing y almacenamiento cifrado
 │  ├─ presentation/
-│  │  ├─ navigation/              # Rutas y NavHost
+│  │  ├─ AppRoot.kt               # RootViewModel + NavHost
+│  │  ├─ navigation/              # Rutas y extensión stringArg
 │  │  ├─ theme/                   # Colores, tipografía, tema
-│  │  ├─ components/              # Componentes reutilizables y gráficos
-│  │  ├─ screens/                 # Una carpeta por módulo funcional
-│  │  └─ viewmodels/              # ViewModels cuando son compartidos
-│  └─ util/                       # Money, Date, Validation, Constants
+│  │  ├─ components/              # Componentes reutilizables (AppPage, TabScaffold, etc.)
+│  │  ├─ auth/                    # Splash, Bienvenida, Registro, Login, Asistente
+│  │  ├─ transactions/            # Inicio, Movimientos, Detalle, Formulario, Fondos
+│  │  ├─ reports/                 # Reporte sencillo y exportación
+│  │  ├─ admin/                   # Departamentos, Usuarios, Categorías, Períodos, Auditoría, Iglesia
+│  │  ├─ backup/                  # Respaldos cifrados y restauración desde Login
+│  │  ├─ sync/                    # Sincronización local y conflictos
+│  │  └─ misc/                    # Perfil y Acerca de / nota legal
+│  └─ util/                       # Money, DateUtils, Constants, ImageUtils, Extensions
 ├─ app/src/main/res/              # Recursos Android, FileProvider, tema XML
-├─ app/src/test/                  # Pruebas unitarias y Robolectric
-├─ docs/                          # Arquitectura, ER, plan, legal
+├─ app/src/test/                  # 54 pruebas unitarias JVM puras (sin Robolectric)
+├─ docs/                          # DIAGRAMAS, ARQUITECTURA, MODELO_ER
 ├─ gradle/libs.versions.toml      # Catálogo de versiones
 ├─ build.gradle.kts
 └─ settings.gradle.kts
@@ -128,49 +136,49 @@ FinanzasIglesia/
 ```mermaid
 sequenceDiagram
     actor U as Usuario (Tesorero/Secretario/Admin)
-    participant UI as Compose Screen
-    participant VM as ViewModel
-    participant UC as Caso de uso
+    participant UI as Formulario Entrada / Salida
+    participant VM as TransactionFormViewModel
+    participant UC as RegisterIncome / RegisterExpense
     participant DB as Room (transacción)
     participant FS as Archivos cifrados
     participant AU as audit_logs
 
-    U->>UI: Completa formulario y adjunta comprobante
-    UI->>VM: Guardar
-    VM->>UC: registerIncome / registerExpense / transfer
-    UC->>UC: Sesión, permiso, iglesia, dept, período abierto
-    UC->>DB: Consultar fondo y saldo actual
-    alt Egreso mayor al saldo
-        UC-->>VM: Requiere autorización especial
-        VM-->>UI: Diálogo de autorización (solo admin con permiso)
-        U->>UI: Justifica y autoriza
-        UI->>VM: Reintentar con autorización
+    U->>UI: Elige Entrada o Salida, categoría, monto, descripción y fecha
+    UI->>VM: Guardar (+ comprobantes opcionales)
+    VM->>UC: Ejecutar caso de uso
+    UC->>UC: Sesión, permiso, iglesia, departamento, período ABIERTO
+    alt Sin período abierto que cubra la fecha
+        UC-->>VM: Error de validación
+        VM-->>UI: Muestra mensaje
     end
-    UC->>FS: Guardar comprobante cifrado (AES-GCM)
-    UC->>DB: BEGIN; insertar movimiento(s), contador, recibo, auditoría; COMMIT
+    UC->>DB: Consultar fondo y saldo calculado
+    alt Salida mayor al saldo disponible
+        UC-->>VM: Requiere autorización especial
+        VM-->>UI: Bloque de autorización (solo ADMIN_GENERAL) + justificación
+        U->>UI: Autoriza y justifica
+        UI->>VM: Reintentar guardado
+    end
+    UC->>FS: Guardar comprobantes cifrados (AES-256-GCM)
+    UC->>DB: BEGIN · insertar movimiento CONFIRMADO, contador, recibos y auditoría · COMMIT
     DB-->>UC: Movimiento con número automático
     UC-->>VM: Resultado
-    VM-->>UI: Éxito / error
-    UI-->>U: Navega al detalle o historial
+    VM-->>UI: Éxito / error → vuelve a Movimientos
 ```
+
+El diagrama detallado con alternativas y la lista de categorías están en [`DIAGRAMAS.md`](DIAGRAMAS.md#2-flujo-de-registro-de-una-entrada-o-salida).
 
 ### 3.2 Cálculo de saldos
 
 ```text
 Saldo actual del fondo =
     saldo_inicial
-  + Σ movimientos CONFIRMADO tipo INGRESO
-  + Σ movimientos CONFIRMADO tipo TRANSFERENCIA_ENTRADA
-  − Σ movimientos CONFIRMADO tipo EGRESO
-  − Σ movimientos CONFIRMADO tipo TRANSFERENCIA_SALIDA
-
-Ingresos de la iglesia  = Σ INGRESO (no incluye transferencias)
-Egresos de la iglesia   = Σ EGRESO  (no incluye transferencias)
+  + Σ movimientos CONFIRMADO de ENTRADA (INGRESO)
+  − Σ movimientos CONFIRMADO de SALIDA   (EGRESO)
 ```
 
-Una transferencia crea **dos filas** con el mismo `transferGroupId` y el mismo número de movimiento: `TRANSFERENCIA_SALIDA` en el fondo origen y `TRANSFERENCIA_ENTRADA` en el destino. El saldo total de la iglesia no cambia.
+En la interfaz solo se registran entradas y salidas. El motor de saldos conserva en el cálculo los términos de transferencias (`TRANSFERENCIA_ENTRADA` / `TRANSFERENCIA_SALIDA`) únicamente para que los datos históricos o restaurados sigan siendo coherentes; no se crean transferencias nuevas.
 
-**Numeración de movimientos.** El formato es `PREFIJO-AAAA-CCCC-NNNNNN`: prefijo `ING` (ingreso), `EGR` (egreso) o `TRF` (transferencia); año contable; `CCCC` = primeros 4 caracteres hexadecimales del identificador del dispositivo (o `LOCL` si no existiera); y consecutivo local de 6 dígitos por iglesia/año/prefijo (`movement_counters`). El sufijo de dispositivo evita colisiones cuando dos teléfonos registran movimientos sin conexión antes de sincronizarse; el consecutivo es local y no se renumera al sincronizar.
+**Numeración de movimientos.** El formato es `PREFIJO-AAAA-CCCC-NNNNNN`: prefijo `ING` (entrada) o `EGR` (salida) — `TRF` solo en registros históricos; año contable; `CCCC` = primeros 4 caracteres hexadecimales del identificador del dispositivo (o `LOCL` si no existiera); y consecutivo local de 6 dígitos por iglesia/año/prefijo (`movement_counters`). El sufijo de dispositivo evita colisiones cuando dos teléfonos registran movimientos sin conexión antes de sincronizarse; el consecutivo es local y no se renumera al sincronizar.
 
 ### 3.3 Corrección y anulación
 
@@ -191,7 +199,7 @@ stateDiagram-v2
 
 - El original **nunca se edita ni se borra** en sus importes: cambia de estado y se enlaza con su reemplazo.
 - Toda corrección/anulación guarda en `audit_logs`: usuario, fecha/hora, motivo, `beforeJson`, `afterJson`.
-- Las transferencias se anulan por grupo (ambas patas) y no se corrigen directamente: se anulan y se registra una nueva.
+- Si existiera una transferencia histórica, se anula por grupo y no se corrige directamente; la interfaz actual no permite crearlas.
 
 ### 3.4 Sincronización local sin Internet
 
@@ -205,7 +213,7 @@ sequenceDiagram
     A-->>B: HostGreeting con sal aleatoria de 16 bytes (o error de iglesia/versión)
     B->>B: Deriva clave AES-256 con PBKDF2-HMAC-SHA256(código, sal, 120 000 iteraciones)
     B->>A: Frame cifrado AES-256-GCM con SyncEnvelope (foto local)
-    A->>A: Descifra con su clave; si el código no coincide, el GCM falla y rechaza
+    A->>A: Descifra con su clave, si el código no coincide el GCM falla y rechaza
     A->>A: SyncEngine mezcla con MergePlanner y responde con su foto
     A-->>B: SyncEnvelope cifrado (registros locales + resultado de la mezcla)
     B->>B: Mezcla, aplica cambios y registra conflictos pendientes
@@ -236,7 +244,7 @@ Reglas de mezcla (`MergePlanner.plan`, función pura):
 ### 3.5 Respaldos
 
 - **Crear:** se serializa toda la base (iglesias, usuarios, permisos, departamentos, fondos, movimientos, comprobantes descifrados, auditoría, períodos, conflictos y estado de sync), se comprime con GZIP y se cifra con AES-256-GCM usando una clave derivada de la frase de contraseña (PBKDF2-HMAC-SHA256, 200 000 iteraciones, sal aleatoria). Formato `FIBK1` + sal + nonce + ciphertext.
-- **Restaurar:** se descifra y valida; se pide confirmación explícita; se reemplaza la base en una transacción y se vuelven a cifrar los comprobantes con la clave del dispositivo. La sesión se cierra y se vuelve al inicio.
+- **Restaurar:** se descifra y valida (integridad de referencias y SHA-256 de comprobantes); se pide confirmación explícita y la frase de respaldo; se reemplaza la base en una transacción y se vuelven a cifrar los comprobantes con la clave del dispositivo. La sesión se cierra y se vuelve al inicio. Es accesible tanto desde "Respaldos cifrados" (con sesión y permiso) como desde la pantalla de inicio de sesión (recuperación sin acceso a ningún usuario).
 - El respaldo es **completo** (todas las iglesias del dispositivo). Esto permite recuperación total y también intercambio entre dispositivos; para intercambio selectivo se usa la sincronización local.
 
 ---
@@ -281,58 +289,54 @@ Tablas adicionales de soporte: `movement_counters` (consecutivos por iglesia/añ
 
 ## 5. Flujo de navegación
 
+Diagrama completo en [`DIAGRAMAS.md`](DIAGRAMAS.md#6-navegación-de-la-aplicación). Resumen:
+
 ```mermaid
 flowchart LR
     S[Splash] -->|sin iglesias| W[Bienvenida]
-    S -->|iglesia y sin sesión| L[Inicio de sesión]
-    S -->|sesión activa| D[Panel principal]
-    W --> SU[Asistente de configuración<br/>7 pasos]
-    W --> L
-    W --> RB[Restaurar respaldo]
+    S -->|iglesias · sin sesión| L[Inicio de sesión / Restaurar .fibk]
+    S -->|sesión activa| D[Inicio]
+    W --> SU[Asistente 7 pasos] --> D
+    W --> REG[Registro de usuario] --> L
     L --> D
-    SU --> D
-    D --> T[Movimientos]
+    D --> T[Movimientos · filtros compactos]
     D --> F[Fondos]
-    D --> R[Reportes]
+    D --> R[Reportes sencillos]
     D --> M[Más]
-    T --> TD[Detalle de movimiento]
-    TD --> TC[Corregir / Anular]
-    T --> NF[Nuevo ingreso / egreso / transferencia]
-    F --> FD[Detalle de fondo / transferencia]
+    T --> TD[Detalle] --> CO[Corregir / Anular]
+    T --> FE[Formulario Entrada / Salida]
+    D --> FE
+    F --> FF[Nuevo / Editar fondo]
     M --> DEP[Departamentos]
     M --> US[Usuarios y permisos]
     M --> AUD[Auditoría]
     M --> SYNC[Sincronización local]
-    M --> BK[Respaldos]
-    M --> CH[Iglesias]
-    M --> PE[Períodos financieros]
-    M --> CAT[Categorías]
-    M --> CF[Configuración / Perfil]
+    M --> BK[Respaldos cifrados]
+    M --> OT[Iglesia · Categorías · Períodos · Perfil · Acerca de]
 ```
 
-- En pantallas compactas: barra de navegación inferior con **Inicio, Movimientos, Fondos, Reportes, Más**.
-- En pantallas anchas (≥ 600 dp): riel de navegación lateral con los mismos destinos.
+- En pantallas compactas: barra de navegación inferior con **Inicio, Movimientos, Fondos, Reportes, Más**; en pantallas anchas (≥ 600 dp), riel lateral.
+- **No existe ruta ni botón de transferencias**: el registro se limita a Entrada y Salida desde Inicio y Movimientos.
 - Las acciones sensibles se ocultan o deshabilitan según permisos; además los casos de uso vuelven a validar el permiso (defensa en profundidad).
-- El botón "Registrar" del panel y el FAB de movimientos abren ingreso, egreso o transferencia según permisos.
 
 ---
 
-## 6. Plan de desarrollo por etapas
+## 6. Estado de implementación por etapas
 
-| Etapa | Alcance | Entregable verificable |
+| Etapa | Alcance entregado | Verificación |
 |---|---|---|
-| 1 | Proyecto Android, Gradle, Compose, Room, Hilt, navegación, tema, utilidades | Proyecto compila; APK debug |
-| 2 | Asistente de 7 pasos, iglesias, roles/permisos, usuarios, login, sesión, PIN | Base de datos y autenticación funcionando + pruebas |
-| 3 | Departamentos, miembros, fondos, categorías, períodos | CRUD y aislamiento por iglesia/departamento |
-| 4 | Ingresos, egresos, transferencias, comprobantes cifrados, sobre-giro autorizado | Casos de uso y pantallas de registro |
-| 5 | Saldos automáticos, historial, detalle, correcciones, anulaciones, auditoría | Libro de movimientos y trazabilidad |
-| 6 | Reportes diario/semanal/mensual/anual, general, por encargado; PDF/XLSX/CSV | Exportaciones reales |
-| 7 | Matriz de permisos, auditoría visible, bloqueo, protección de recibos y sesión | Pruebas de autorización |
-| 8 | SyncEngine, protocolo TCP cifrado, pantalla de sincronización, conflictos | Pruebas de dos dispositivos lógicos |
-| 9 | Respaldos cifrados, restauración, registro de respaldos | Pruebas de ida y vuelta |
-| 10 | Pruebas integrales, correcciones, documentación, APK y instrucciones | Suite pasando y APK en `dist/` |
+| 1 | Proyecto Android, Gradle 8.9, Compose, Room, Hilt, navegación, tema, utilidades | `assembleDebug` exitoso |
+| 2 | Asistente de 7 pasos, iglesias, roles/permisos, usuarios, login, PIN, bloqueo y sesión | Pruebas de credenciales, aislamiento y autenticación |
+| 3 | Departamentos, miembros, fondos, categorías y períodos financieros | Pruebas de aislamiento por iglesia/departamento |
+| 4 | **Entradas y salidas** (sin transferencias en UI), comprobantes cifrados, sobregiro autorizado | Pruebas de registro y autorización |
+| 5 | Saldos calculados, historial con filtros compactos, detalle, correcciones, anulaciones, auditoría | Pruebas de casos de uso y trazabilidad |
+| 6 | Reportes sencillos por departamento/general con **firmas al final**; PDF/XLSX/CSV | Pruebas de ReportBuilder, CSV y XLSX |
+| 7 | Matriz de permisos, auditoría visible, protección de recibos y sesión | Validación en dominio + pruebas |
+| 8 | SyncEngine, protocolo TCP cifrado, conflictos `PENDIENTE` | Pruebas de MergePlanner y round-trip del protocolo |
+| 9 | Respaldos `.fibk` cifrados, restauración validada (incluida desde Login) | Pruebas de BackupCipher y recibos cifrados |
+| 10 | Ajustes de simplicidad, documentación y APK | **54 pruebas JVM, 0 fallos**; APK en `dist/` |
 
-Las decisiones funcionales que podrían requerir validación del usuario (por ejemplo, formato exacto de libros contables) se documentan; no bloquean las etapas técnicas porque se implementa control interno y exportaciones revisables.
+Pendiente de validación en dispositivo físico: ejecución interactiva, cámara/galería de comprobantes y sincronización entre dos teléfonos reales.
 
 ---
 

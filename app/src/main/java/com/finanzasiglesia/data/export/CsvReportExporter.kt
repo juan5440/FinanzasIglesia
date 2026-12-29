@@ -22,73 +22,34 @@ object CsvReportExporter {
         line("Reporte", report.title)
         line("Alcance", report.scopeLabel)
         line("Período", report.periodLabel)
-        line("Tipo de período", report.presetLabel)
-        line("Generado", DateUtils.formatDateTime(report.generatedAt))
         line("Generado por", "${report.generatedByName} (${report.generatedByRole})")
         report.partialScopeNotice?.let { line("Aviso", it) }
         blank()
 
-        line("RESUMEN FINANCIERO")
+        line("RESUMEN")
         line("Concepto", "Monto USD")
         val s = report.summary
         s.openingCents?.let { line("Saldo inicial", Money.centsToPlain(it)) }
-        line("Ingresos confirmados", Money.centsToPlain(s.incomeCents))
-        line("Egresos confirmados", Money.centsToPlain(s.expenseCents))
-        line("Transferencias recibidas", Money.centsToPlain(s.transferInCents))
-        line("Transferencias enviadas", Money.centsToPlain(s.transferOutCents))
-        s.netCents?.let { line("Efecto neto del período", signedPlain(it)) }
+        line("Entradas confirmadas", Money.centsToPlain(s.incomeCents))
+        line("Salidas confirmadas", Money.centsToPlain(s.expenseCents))
+        if (s.transferInCents != 0L || s.transferOutCents != 0L) {
+            line("Otros movimientos (transferencias)", signedPlain(s.transferInCents - s.transferOutCents))
+        }
         s.closingCents?.let { line("Saldo final", Money.centsToPlain(it)) }
-        line("Movimientos confirmados", s.confirmedCount.toString())
-        line("Movimientos corregidos (reemplazados)", s.correctedCount.toString())
-        line("Movimientos anulados", s.annulledCount.toString())
         blank()
 
-        line("RESUMEN POR CATEGORÍA (SOLO CONFIRMADOS)")
-        line("Tipo", "Categoría", "Cantidad", "Total USD")
-        if (report.categoryTotals.isEmpty()) {
-            line("Sin movimientos confirmados en el período")
-        } else {
-            report.categoryTotals.forEach { c ->
-                line(c.type.label, c.name, c.count.toString(), Money.centsToPlain(c.totalCents))
-            }
-        }
-        blank()
-
-        line("RESUMEN POR FONDO (SOLO CONFIRMADOS)")
-        line("Departamento", "Fondo", "Ingresos USD", "Egresos USD", "Transferencias recibidas USD", "Transferencias enviadas USD", "Efecto neto USD")
-        if (report.fundTotals.isEmpty()) {
-            line("Sin fondos en el alcance del reporte")
-        } else {
-            report.fundTotals.forEach { f ->
-                line(
-                    f.departmentName, f.fundName, Money.centsToPlain(f.incomeCents), Money.centsToPlain(f.expenseCents),
-                    Money.centsToPlain(f.transferInCents), Money.centsToPlain(f.transferOutCents), signedPlain(f.netCents)
-                )
-            }
-        }
-        blank()
-
-        line("DETALLE DE MOVIMIENTOS (INCLUYE CORREGIDOS Y ANULADOS; SOLO LOS CONFIRMADOS AFECTAN SALDOS)")
-        line(
-            "Fecha", "N.º movimiento", "Tipo", "Estado", "Departamento", "Fondo", "Categoría", "Descripción",
-            "Beneficiario", "N.º comprobante", "Responsable", "Monto USD", "Efecto en saldo USD"
-        )
+        line("MOVIMIENTOS DEL PERÍODO")
+        line("Fecha", "N.º movimiento", "Tipo", "Estado", "Descripción", "Responsable", "Monto USD")
         report.transactions.forEach { t ->
-            val effectCents = if (t.status == TransactionStatus.CONFIRMADO) t.signedAmountCents else 0L
             line(
                 DateUtils.formatDate(t.date),
                 t.movementNumber,
                 t.type.label,
                 t.status.label,
-                t.departmentName,
-                t.fundName,
-                t.categoryName ?: "",
                 t.description,
-                t.beneficiary.orEmpty(),
-                t.receiptNumber.orEmpty(),
                 t.responsibleName,
-                Money.centsToPlain(t.amountCents),
-                signedPlain(effectCents)
+                if (t.status == TransactionStatus.CONFIRMADO) signedPlain(t.signedAmountCents)
+                else Money.centsToPlain(t.amountCents)
             )
         }
         blank()

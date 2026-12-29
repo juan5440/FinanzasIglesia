@@ -71,14 +71,12 @@ class DepartmentRepositoryImpl @Inject constructor(
             val user = authDao.getUserById(uid) ?: throw AppException("El secretario/a seleccionado no existe.")
             if (user.churchId != actor.churchId) throw AppException("El secretario/a debe pertenecer a la misma iglesia.")
             if (user.status != AccountStatus.ACTIVO.name) throw AppException("El secretario/a seleccionado está inactivo.")
-            if (user.roleId != UserRole.SECRETARIO.name) throw AppException("El secretario/a debe tener el rol Secretario/a.")
             user
         }
         val treasurer = draft.treasurerUserId?.let { uid ->
             val user = authDao.getUserById(uid) ?: throw AppException("El tesorero/a seleccionado no existe.")
             if (user.churchId != actor.churchId) throw AppException("El tesorero/a debe pertenecer a la misma iglesia.")
             if (user.status != AccountStatus.ACTIVO.name) throw AppException("El tesorero/a seleccionado está inactivo.")
-            if (user.roleId != UserRole.TESORERO.name) throw AppException("El tesorero/a debe tener el rol Tesorero/a.")
             user
         }
         val now = System.currentTimeMillis()

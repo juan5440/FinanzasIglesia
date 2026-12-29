@@ -11,7 +11,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Generador OOXML (.xlsx) propio, sin dependencias externas.
- * Contiene dos hojas: "Resumen" y "Movimientos". Los importes se escriben como números con formato de moneda.
+ * Dos hojas sencillas: "Resumen" (con firmas y nota legal) y "Movimientos".
  */
 object XlsxReportExporter {
 
@@ -39,58 +39,25 @@ object XlsxReportExporter {
     // ---------- Hoja Resumen ----------
 
     private fun buildResumenSheet(report: ReportData): String {
-        val sheet = Sheet(listOf(34.0, 26.0, 16.0, 16.0, 18.0, 18.0, 18.0))
+        val sheet = Sheet(listOf(34.0, 26.0, 16.0))
         sheet.row(text(report.church.name, ST_TITLE))
-        sheet.row(text("FINANZAS IGLESIA · Control financiero interno · Documento generado localmente", ST_NOTE))
         sheet.row(text(report.title, ST_SECTION_PLAIN))
         sheet.row(text("Alcance: ${report.scopeLabel}", ST_PLAIN))
-        sheet.row(text("Período: ${report.periodLabel} (${report.presetLabel})", ST_PLAIN))
+        sheet.row(text("Período: ${report.periodLabel}", ST_PLAIN))
         sheet.row(text("Generado: ${DateUtils.formatDateTime(report.generatedAt)} por ${report.generatedByName} (${report.generatedByRole})", ST_PLAIN))
         report.partialScopeNotice?.let { sheet.row(text("Aviso: $it", ST_NOTE)) }
         sheet.blank()
 
-        sheet.row(text("RESUMEN FINANCIERO", ST_SECTION))
-        sheet.row(text("Concepto", ST_HEADER), text("Valor", ST_HEADER))
+        sheet.row(text("RESUMEN", ST_SECTION))
+        sheet.row(text("Concepto", ST_HEADER), text("Monto USD", ST_HEADER))
         val s = report.summary
         s.openingCents?.let { sheet.row(text("Saldo inicial", ST_LABEL), money(it)) }
-        sheet.row(text("Ingresos confirmados", ST_LABEL), money(s.incomeCents))
-        sheet.row(text("Egresos confirmados", ST_LABEL), money(s.expenseCents))
-        sheet.row(text("Transferencias recibidas", ST_LABEL), money(s.transferInCents))
-        sheet.row(text("Transferencias enviadas", ST_LABEL), money(s.transferOutCents))
-        s.netCents?.let { sheet.row(text("Efecto neto del período", ST_LABEL), money(it)) }
+        sheet.row(text("Entradas confirmadas", ST_LABEL), money(s.incomeCents))
+        sheet.row(text("Salidas confirmadas", ST_LABEL), money(s.expenseCents))
+        if (s.transferInCents != 0L || s.transferOutCents != 0L) {
+            sheet.row(text("Otros movimientos (transferencias)", ST_LABEL), money(s.transferInCents - s.transferOutCents))
+        }
         s.closingCents?.let { sheet.row(text("Saldo final", ST_LABEL), money(it)) }
-        sheet.row(text("Movimientos confirmados", ST_LABEL), integer(s.confirmedCount.toLong()))
-        sheet.row(text("Movimientos corregidos (reemplazados, no afectan saldo)", ST_LABEL), integer(s.correctedCount.toLong()))
-        sheet.row(text("Movimientos anulados (no afectan saldo)", ST_LABEL), integer(s.annulledCount.toLong()))
-        sheet.blank()
-
-        sheet.row(text("RESUMEN POR CATEGORÍA (SOLO CONFIRMADOS)", ST_SECTION))
-        sheet.row(text("Tipo", ST_HEADER), text("Categoría", ST_HEADER), text("Cantidad", ST_HEADER), text("Total USD", ST_HEADER))
-        if (report.categoryTotals.isEmpty()) {
-            sheet.row(text("Sin movimientos confirmados en el período.", ST_NOTE))
-        } else {
-            report.categoryTotals.forEach { c ->
-                sheet.row(text(c.type.label, ST_CELL), text(c.name, ST_CELL), integer(c.count.toLong()), money(c.totalCents))
-            }
-        }
-        sheet.blank()
-
-        sheet.row(text("RESUMEN POR FONDO (SOLO CONFIRMADOS)", ST_SECTION))
-        sheet.row(
-            text("Departamento", ST_HEADER), text("Fondo", ST_HEADER), text("Ingresos", ST_HEADER),
-            text("Egresos", ST_HEADER), text("Transf. recibidas", ST_HEADER), text("Transf. enviadas", ST_HEADER),
-            text("Efecto neto", ST_HEADER)
-        )
-        if (report.fundTotals.isEmpty()) {
-            sheet.row(text("Sin fondos en el alcance del reporte.", ST_NOTE))
-        } else {
-            report.fundTotals.forEach { f ->
-                sheet.row(
-                    text(f.departmentName, ST_CELL), text(f.fundName, ST_CELL), money(f.incomeCents), money(f.expenseCents),
-                    money(f.transferInCents), money(f.transferOutCents), money(f.netCents)
-                )
-            }
-        }
         sheet.blank()
 
         sheet.row(text("FIRMAS", ST_SECTION))
@@ -101,37 +68,33 @@ object XlsxReportExporter {
 
         sheet.row(text("NOTA LEGAL", ST_SECTION))
         sheet.row(text(report.legalNote, ST_NOTE))
-        sheet.row(text("Los movimientos con estado Corregido o Anulado se muestran en la hoja Movimientos para fines de trazabilidad, pero no afectan los saldos.", ST_NOTE))
         return sheet.build()
     }
 
     // ---------- Hoja Movimientos ----------
 
     private fun buildMovimientosSheet(report: ReportData): String {
-        val sheet = Sheet(listOf(12.0, 24.0, 22.0, 12.0, 26.0, 26.0, 22.0, 44.0, 24.0, 16.0, 26.0, 16.0, 18.0))
+        val sheet = Sheet(listOf(12.0, 24.0, 22.0, 14.0, 56.0, 26.0, 18.0))
         sheet.row(text("MOVIMIENTOS DEL PERÍODO · ${report.scopeLabel} · ${report.periodLabel}", ST_SECTION_PLAIN))
         sheet.row(
-            text("Fecha", ST_HEADER), text("N.º movimiento", ST_HEADER), text("Tipo", ST_HEADER), text("Estado", ST_HEADER),
-            text("Departamento", ST_HEADER), text("Fondo", ST_HEADER), text("Categoría", ST_HEADER), text("Descripción", ST_HEADER),
-            text("Beneficiario", ST_HEADER), text("N.º comprobante", ST_HEADER), text("Responsable", ST_HEADER),
-            text("Monto USD", ST_HEADER), text("Efecto en saldo USD", ST_HEADER)
+            text("Fecha", ST_HEADER), text("N.º movimiento", ST_HEADER), text("Tipo", ST_HEADER),
+            text("Estado", ST_HEADER), text("Descripción", ST_HEADER), text("Responsable", ST_HEADER),
+            text("Monto USD", ST_HEADER)
         )
         report.transactions.forEach { t ->
-            val effect = if (t.status == TransactionStatus.CONFIRMADO) t.signedAmountCents else 0L
+            val amount = if (t.status == TransactionStatus.CONFIRMADO) {
+                BigDecimal.valueOf(t.signedAmountCents, 2).toPlainString()
+            } else {
+                Money.centsToDecimal(t.amountCents).toPlainString()
+            }
             sheet.row(
                 text(DateUtils.formatDate(t.date), ST_CELL),
                 text(t.movementNumber, ST_CELL),
                 text(t.type.label, ST_CELL),
                 text(t.status.label, ST_CELL),
-                text(t.departmentName, ST_CELL),
-                text(t.fundName, ST_CELL),
-                text(t.categoryName ?: "—", ST_CELL),
                 text(t.description, ST_CELL),
-                text(t.beneficiary.orEmpty(), ST_CELL),
-                text(t.receiptNumber.orEmpty(), ST_CELL),
                 text(t.responsibleName, ST_CELL),
-                money(t.amountCents),
-                moneySigned(effect)
+                Cell(true, amount, ST_MONEY)
             )
         }
         if (report.transactions.isEmpty()) {
@@ -159,17 +122,13 @@ object XlsxReportExporter {
 
     private fun text(value: String, style: Int): Cell = Cell(false, value, style)
     private fun money(cents: Long): Cell = Cell(true, Money.centsToDecimal(cents).toPlainString(), ST_MONEY)
-    private fun moneySigned(cents: Long): Cell = Cell(true, BigDecimal.valueOf(cents, 2).toPlainString(), ST_MONEY)
-    private fun integer(value: Long): Cell = Cell(true, value.toString(), ST_INTEGER)
 
     private class Sheet(private val widths: List<Double>) {
         private val rowsXml = StringBuilder()
         private var rowNumber = 0
-        private var maxCols = 0
 
         fun row(vararg cells: Cell) {
             rowNumber++
-            maxCols = maxOf(maxCols, cells.size)
             rowsXml.append("<row r=\"$rowNumber\">")
             cells.forEachIndexed { index, cell ->
                 val ref = "${colName(index)}$rowNumber"
@@ -241,7 +200,7 @@ object XlsxReportExporter {
 <border><left style="thin"><color rgb="FFD0D5DD"/></left><right style="thin"><color rgb="FFD0D5DD"/></right><top style="thin"><color rgb="FFD0D5DD"/></top><bottom style="thin"><color rgb="FFD0D5DD"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="14">
+<cellXfs count="13">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
@@ -251,7 +210,6 @@ object XlsxReportExporter {
 <xf numFmtId="164" fontId="3" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="right"/></xf>
 <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
 <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
-<xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf>
 <xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right"/></xf>
 <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>

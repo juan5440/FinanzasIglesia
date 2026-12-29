@@ -17,12 +17,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.finanzasiglesia.domain.model.Transaction
 import com.finanzasiglesia.domain.model.TransactionStatus
+import com.finanzasiglesia.domain.model.TransactionType
 import com.finanzasiglesia.presentation.theme.Green
 import com.finanzasiglesia.presentation.theme.Ink
 import com.finanzasiglesia.presentation.theme.Muted
 import com.finanzasiglesia.presentation.theme.Red
 import com.finanzasiglesia.util.DateUtils
 import com.finanzasiglesia.util.Money
+
+fun TransactionType.uiLabel(): String = when (this) {
+    TransactionType.INGRESO -> "Entrada"
+    TransactionType.EGRESO -> "Salida"
+    TransactionType.TRANSFERENCIA_ENTRADA -> "Entrada"
+    TransactionType.TRANSFERENCIA_SALIDA -> "Salida"
+}
 
 /** Fila reutilizable para mostrar un movimiento en listas. */
 @Composable
@@ -37,7 +45,7 @@ fun TransactionRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        tx.type.label,
+                        tx.type.uiLabel(),
                         style = MaterialTheme.typography.labelMedium,
                         color = when {
                             tx.status != TransactionStatus.CONFIRMADO -> Muted
@@ -47,7 +55,7 @@ fun TransactionRow(
                     )
                     StatusBadge(tx.status)
                     if (tx.receiptCount > 0) {
-                        ChipBadge("${tx.receiptCount} comprobante(s)")
+                        ChipBadge("${tx.receiptCount} comp.")
                     }
                 }
                 Text(
@@ -60,13 +68,10 @@ fun TransactionRow(
                 )
                 Text(
                     buildString {
-                        append(tx.movementNumber)
-                        append(" · ")
                         append(DateUtils.formatDate(tx.date))
-                        if (showDepartment) {
-                            append(" · ")
-                            append(tx.departmentName)
-                        }
+                        tx.categoryName?.let { append(" · $it") }
+                        append(" · ${tx.fundName}")
+                        if (showDepartment) append(" · ${tx.departmentName}")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
@@ -74,14 +79,10 @@ fun TransactionRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    buildString {
-                        append(tx.fundName)
-                        tx.categoryName?.let { append(" · $it") }
-                        append(" · Responsable: ${tx.responsibleName}")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
+                    "${tx.movementNumber} · ${tx.responsibleName}",
+                    style = MaterialTheme.typography.labelSmall,
                     color = Muted,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -99,9 +100,6 @@ fun TransactionRow(
                 )
                 if (tx.replacesTransactionId != null) {
                     Text("Reemplazo", style = MaterialTheme.typography.labelSmall, color = Muted)
-                }
-                if (tx.type.isTransfer) {
-                    Text("Transferencia", style = MaterialTheme.typography.labelSmall, color = Muted)
                 }
             }
         }

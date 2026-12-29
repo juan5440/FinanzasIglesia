@@ -39,7 +39,7 @@ fun AboutScreen(onBack: () -> Unit) {
             LabelValue("Protocolo de sincronización", "Versión ${Constants.SYNC_PROTOCOL_VERSION} · puerto TCP ${Constants.SYNC_PORT}")
             DividerSpaced()
             Text(
-                "Aplicación de control financiero interno para iglesias: fondos, ingresos, egresos, transferencias, comprobantes, reportes y trazabilidad de cambios. " +
+                "Aplicación de control financiero interno para iglesias: fondos, entradas, salidas, comprobantes, reportes y trazabilidad de cambios. " +
                     "No requiere Internet ni servicios en la nube para funcionar.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Muted
@@ -123,7 +123,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Bullet("¿La iglesia debe emitir comprobantes tributarios (CCF/DTE) por sus operaciones?")
             Bullet("¿Está obligada a llevar contabilidad formal y a legalizar libros?")
             Bullet("¿Qué plazo de conservación de registros y comprobantes le aplica?")
-            Bullet("¿Cómo deben tratarse contablemente las transferencias entre fondos y los aportes de miembros?")
+            Bullet("¿Cómo deben tratarse contablemente los aportes de miembros y el uso de los fondos?")
         }
 
         SectionTitle("Funciones de la aplicación")
@@ -134,7 +134,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     Bullet("Multi-iglesia con aislamiento estricto de datos")
                     Bullet("Roles y permisos configurables")
                     Bullet("Departamentos, fondos, categorías y períodos")
-                    Bullet("Ingresos, egresos, transferencias y correcciones")
+                    Bullet("Entradas (ofrendas y donaciones), salidas (insumos y compras) y correcciones")
                     Bullet("Comprobantes fotográficos cifrados")
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

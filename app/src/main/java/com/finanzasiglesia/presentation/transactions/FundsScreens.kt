@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,7 +39,6 @@ import com.finanzasiglesia.domain.repository.DepartmentRepository
 import com.finanzasiglesia.domain.repository.FundRepository
 import com.finanzasiglesia.domain.repository.SessionRepository
 import com.finanzasiglesia.domain.usecase.CreateFundUseCase
-import com.finanzasiglesia.domain.usecase.RegisterTransferUseCase
 import com.finanzasiglesia.domain.usecase.UpdateFundUseCase
 import com.finanzasiglesia.util.userMessage
 import com.finanzasiglesia.presentation.components.AppCard
@@ -49,7 +47,6 @@ import com.finanzasiglesia.presentation.components.AppPage
 import com.finanzasiglesia.presentation.components.AppTextField
 import com.finanzasiglesia.presentation.components.CheckRow
 import com.finanzasiglesia.presentation.components.ChipBadge
-import com.finanzasiglesia.presentation.components.DateField
 import com.finanzasiglesia.presentation.components.DividerSpaced
 import com.finanzasiglesia.presentation.components.DropdownOption
 import com.finanzasiglesia.presentation.components.EmptyState
@@ -82,7 +79,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
 // ===================== Lista de fondos =====================
@@ -111,7 +107,7 @@ class FundsViewModel @Inject constructor(
                     fundRepository.observeFunds(s.churchId)
                 ) { departments, funds ->
                     val activeDeptIds = departments
-                        .filter { it.id in s.accessibleDepartmentIds && it.status == DepartmentStatus.ACTIVO }
+                        .filter { it.id in s.scopedDepartmentIds && it.status == DepartmentStatus.ACTIVO }
                         .map { it.id }
                         .toSet()
                     FundsUiState(
@@ -131,7 +127,6 @@ fun FundsScreen(
     onSelectTab: (String) -> Unit,
     onNewFund: (String?) -> Unit,
     onEditFund: (String) -> Unit,
-    onTransfer: () -> Unit,
     viewModel: FundsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -144,7 +139,10 @@ fun FundsScreen(
         selected = MainTab.FONDOS,
         onSelect = { onSelectTab(it.route) },
         title = "Fondos",
-        subtitle = if (state.loading) null else "${activeFunds.size} fondo(s) activo(s) · ${Money.format(totalBalance)}",
+        subtitle = if (state.loading) null else {
+            val dept = session?.activeDepartmentName?.let { "$it · " }.orEmpty()
+            "$dept${activeFunds.size} fondo(s) activo(s) · ${Money.format(totalBalance)}"
+        },
         scrollable = true
     ) {
         Surface(color = Navy, shape = RoundedCornerShape(18.dp)) {
@@ -152,7 +150,7 @@ fun FundsScreen(
                 Text("Saldo total en fondos activos", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f))
                 Text(Money.format(totalBalance), style = MaterialTheme.typography.displaySmall, color = Color.White)
                 Text(
-                    "El saldo de cada fondo = saldo inicial + ingresos − egresos + transferencias recibidas − transferencias enviadas (solo movimientos Confirmados).",
+                    "Saldo = saldo inicial + entradas − salidas (solo movimientos Confirmados).",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.72f)
                 )
@@ -165,28 +163,12 @@ fun FundsScreen(
         }
 
         if (canManage) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(
-                    text = "Nuevo fondo",
-                    onClick = { onNewFund(null) },
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Filled.Add
-                )
-                SecondaryButton(
-                    text = "Transferir",
-                    onClick = onTransfer,
-                    modifier = Modifier.weight(1f),
-                    enabled = activeFunds.size >= 2,
-                    icon = Icons.Filled.SwapHoriz
-                )
-            }
-            if (activeFunds.size < 2) {
-                Text(
-                    "Para transferir necesita al menos dos fondos activos en los departamentos a los que tiene acceso.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted
-                )
-            }
+            SecondaryButton(
+                text = "Nuevo fondo",
+                onClick = { onNewFund(null) },
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Filled.Add
+            )
         }
 
         when {
@@ -235,10 +217,10 @@ private fun FundCard(fund: Fund, canManage: Boolean, onEdit: () -> Unit) {
         }
         DividerSpaced()
         LabelValue("Saldo inicial", Money.format(fund.initialBalanceCents))
-        LabelValue("Ingresos confirmados", "+${Money.format(fund.totalIncomeCents)}", Green)
-        LabelValue("Egresos confirmados", "−${Money.format(fund.totalExpenseCents)}", Red)
-        LabelValue("Transferencias recibidas", "+${Money.format(fund.transferInCents)}", Green)
-        LabelValue("Transferencias enviadas", "−${Money.format(fund.transferOutCents)}", Red)
+        LabelValue("Entradas confirmadas", "+${Money.format(fund.totalIncomeCents)}", Green)
+        LabelValue("Salidas confirmadas", "−${Money.format(fund.totalExpenseCents)}", Red)
+        if (fund.transferInCents != 0L) LabelValue("Transferencias recibidas", "+${Money.format(fund.transferInCents)}", Green)
+        if (fund.transferOutCents != 0L) LabelValue("Transferencias enviadas", "−${Money.format(fund.transferOutCents)}", Red)
         LabelValue("Movimiento neto", Money.formatSigned(fund.netMovementCents), bold = true)
         if (canManage) {
             Spacer(Modifier.height(2.dp))
@@ -293,7 +275,7 @@ class FundFormViewModel @Inject constructor(
             return
         }
         val departments = departmentRepository.getDepartments(session.churchId)
-            .filter { it.id in session.accessibleDepartmentIds && it.status == DepartmentStatus.ACTIVO }
+            .filter { it.id in session.scopedDepartmentIds && it.status == DepartmentStatus.ACTIVO }
             .sortedBy { it.name }
         val fundId = savedStateHandle.stringArg("fundId")
         if (fundId.isNotBlank()) {
@@ -441,201 +423,3 @@ fun FundFormScreen(
     }
 }
 
-// ===================== Transferencia entre fondos =====================
-
-data class TransferUiState(
-    val loading: Boolean = true,
-    val funds: List<Fund> = emptyList(),
-    val sourceFundId: String = "",
-    val destinationFundId: String = "",
-    val date: LocalDate = DateUtils.today(),
-    val amountInput: String = "",
-    val description: String = "",
-    val observations: String = "",
-    val saving: Boolean = false,
-    val loadError: String? = null,
-    val actionError: String? = null,
-    val done: Boolean = false
-)
-
-@HiltViewModel
-class TransferViewModel @Inject constructor(
-    private val sessionRepository: SessionRepository,
-    private val fundRepository: FundRepository,
-    private val registerTransferUseCase: RegisterTransferUseCase
-) : ViewModel() {
-
-    private val _state = MutableStateFlow(TransferUiState())
-    val state: StateFlow<TransferUiState> = _state.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            val session = sessionRepository.currentSession()
-            if (session == null) {
-                _state.update { it.copy(loading = false, loadError = "La sesión expiró. Inicie sesión nuevamente.") }
-                return@launch
-            }
-            if (!session.can(PermissionCode.ADMINISTRAR_FONDOS)) {
-                _state.update { it.copy(loading = false, loadError = "No tiene permiso para: ${PermissionCode.ADMINISTRAR_FONDOS.label}.") }
-                return@launch
-            }
-            val funds = fundRepository.getFunds(session.churchId)
-                .filter { it.departmentId in session.accessibleDepartmentIds && it.status == FundStatus.ACTIVO }
-                .sortedWith(compareBy({ it.departmentName }, { it.name }))
-            if (funds.size < 2) {
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        funds = funds,
-                        loadError = "Se necesitan al menos dos fondos activos en los departamentos a los que tiene acceso para realizar una transferencia."
-                    )
-                }
-                return@launch
-            }
-            _state.update {
-                it.copy(
-                    loading = false,
-                    funds = funds,
-                    sourceFundId = funds[0].id,
-                    destinationFundId = funds[1].id
-                )
-            }
-        }
-    }
-
-    fun onSource(id: String) = _state.update { s ->
-        s.copy(
-            sourceFundId = id,
-            destinationFundId = if (s.destinationFundId == id) s.funds.firstOrNull { it.id != id }?.id.orEmpty() else s.destinationFundId,
-            actionError = null
-        )
-    }
-
-    fun onDestination(id: String) = _state.update { s ->
-        s.copy(
-            destinationFundId = id,
-            sourceFundId = if (s.sourceFundId == id) s.funds.firstOrNull { it.id != id }?.id.orEmpty() else s.sourceFundId,
-            actionError = null
-        )
-    }
-
-    fun onDate(d: LocalDate) = _state.update { it.copy(date = d, actionError = null) }
-    fun onAmount(v: String) = _state.update { it.copy(amountInput = v.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(15), actionError = null) }
-    fun onDescription(v: String) = _state.update { it.copy(description = v, actionError = null) }
-    fun onObservations(v: String) = _state.update { it.copy(observations = v, actionError = null) }
-
-    fun submit() {
-        val s = _state.value
-        if (s.saving || s.done || s.loadError != null) return
-        val error = when {
-            s.sourceFundId.isBlank() || s.destinationFundId.isBlank() -> "Seleccione el fondo de origen y el fondo de destino."
-            s.sourceFundId == s.destinationFundId -> "El fondo de origen y el de destino deben ser diferentes."
-            s.description.trim().length < 3 -> "La descripción debe tener al menos 3 caracteres."
-            (Money.parseToCents(s.amountInput.trim()) ?: 0L) <= 0L -> "El monto no es válido. Escríbalo como 125.50 (mayor que cero)."
-            s.funds.firstOrNull { it.id == s.sourceFundId }?.let { (Money.parseToCents(s.amountInput.trim()) ?: 0L) > it.balanceCents } == true ->
-                "El fondo de origen no tiene saldo suficiente para la transferencia."
-            else -> null
-        }
-        if (error != null) {
-            _state.update { it.copy(actionError = error) }
-            return
-        }
-        viewModelScope.launch {
-            _state.update { it.copy(saving = true, actionError = null) }
-            registerTransferUseCase(
-                sourceFundId = s.sourceFundId,
-                destinationFundId = s.destinationFundId,
-                date = s.date,
-                amountInput = s.amountInput,
-                description = s.description,
-                observations = s.observations.ifBlank { null }
-            ).fold(
-                onSuccess = { _state.update { it.copy(saving = false, done = true) } },
-                onFailure = { e -> _state.update { it.copy(saving = false, actionError = e.userMessage()) } }
-            )
-        }
-    }
-}
-
-@Composable
-fun TransferScreen(
-    onBack: () -> Unit,
-    viewModel: TransferViewModel = hiltViewModel()
-) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.done) { if (state.done) onBack() }
-
-    AppPage(title = "Transferir entre fondos", subtitle = "Genera un movimiento de salida y uno de entrada", onBack = onBack) {
-        if (state.loading) {
-            LoadingBox()
-            return@AppPage
-        }
-        state.loadError?.let {
-            ErrorBanner(it)
-            SecondaryButton(text = "Volver", onClick = onBack, modifier = Modifier.fillMaxWidth())
-            return@AppPage
-        }
-        state.actionError?.let { ErrorBanner(it) }
-
-        val source = state.funds.firstOrNull { it.id == state.sourceFundId }
-        val destination = state.funds.firstOrNull { it.id == state.destinationFundId }
-        val amount = Money.parseToCents(state.amountInput.trim())
-
-        InfoBanner("La transferencia mueve dinero entre dos fondos de la iglesia. Se crean dos movimientos enlazados: Transferencia enviada (origen) y Transferencia recibida (destino). Si se anula, se anulan ambas partes y quedan visibles.")
-        AppDropdown(
-            label = "Fondo de origen",
-            selected = state.sourceFundId.takeIf { it.isNotBlank() },
-            options = state.funds.map { DropdownOption(it.id, "${it.departmentName} · ${it.name} — ${Money.format(it.balanceCents)}") },
-            onSelect = viewModel::onSource
-        )
-        AppDropdown(
-            label = "Fondo de destino",
-            selected = state.destinationFundId.takeIf { it.isNotBlank() },
-            options = state.funds.filter { it.id != state.sourceFundId }.map { DropdownOption(it.id, "${it.departmentName} · ${it.name} — ${Money.format(it.balanceCents)}") },
-            onSelect = viewModel::onDestination
-        )
-        DateField("Fecha contable", state.date, viewModel::onDate)
-        AppTextField(
-            value = state.amountInput,
-            onValueChange = viewModel::onAmount,
-            label = "Monto a transferir (USD)",
-            prefix = "$",
-            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
-        )
-        AppTextField(state.description, viewModel::onDescription, "Descripción (ej.: Traslado para actividad de jóvenes)")
-        AppTextField(state.observations, viewModel::onObservations, "Observaciones (opcional)", singleLine = false, minLines = 2)
-
-        if (source != null) {
-            Surface(color = Color(0xFFEAF1F9), shape = RoundedCornerShape(12.dp)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LabelValue("Origen", "${source.departmentName} · ${source.name}")
-                    LabelValue("Saldo actual origen", Money.format(source.balanceCents))
-                    if (amount != null && amount > 0) {
-                        val after = source.balanceCents - amount
-                        LabelValue(
-                            "Saldo estimado después",
-                            Money.format(after),
-                            valueColor = if (after < 0) Red else Navy,
-                            bold = true
-                        )
-                    }
-                    destination?.let { LabelValue("Destino", "${it.departmentName} · ${it.name}") }
-                }
-            }
-        }
-        if (source != null && amount != null && amount > source.balanceCents) {
-            ErrorBanner("El fondo de origen no tiene saldo suficiente. Las transferencias no pueden dejar un fondo con saldo negativo.")
-        }
-        PrimaryButton(
-            text = "Registrar transferencia",
-            onClick = viewModel::submit,
-            loading = state.saving,
-            enabled = !state.done
-        )
-        Text(
-            "La fecha debe estar cubierta por un período financiero abierto. Las transferencias no se corrigen directamente: si se equivocó, anúlela y registre una nueva.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Muted
-        )
-    }
-}

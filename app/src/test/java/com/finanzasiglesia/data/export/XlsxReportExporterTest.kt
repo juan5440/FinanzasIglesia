@@ -74,26 +74,27 @@ class XlsxReportExporterTest {
     }
 
     @Test
-    fun `la hoja resumen contiene iglesia totales firmas y nota legal`() {
+    fun `la hoja resumen contiene iglesia totales simples firmas y nota legal`() {
         val report = ReportFixtures.report(ReportScope.DEPARTAMENTO, departmentId = "d1")
         val sheet = unzip(XlsxReportExporter.export(report)).getValue("xl/worksheets/sheet1.xml")
 
         assertTrue(sheet.contains(">Iglesia Central<"))
         assertTrue(sheet.contains(">Reporte por departamento<"))
         assertTrue(sheet.contains(">Alcance: Jóvenes<"))
-        assertTrue(sheet.contains(">Período: 01/03/2025 al 31/03/2025 (Mensual)<"))
+        assertTrue(sheet.contains(">Período: 01/03/2025 al 31/03/2025<"))
         assertTrue(sheet.contains(">Saldo inicial<"))
         assertTrue(sheet.contains("<v>1040.00</v>"))
         assertTrue(sheet.contains("<v>500.00</v>"))
         assertTrue(sheet.contains("<v>200.00</v>"))
-        assertTrue(sheet.contains("<v>100.00</v>"))
         assertTrue(sheet.contains("<v>1240.00</v>"))
-        assertTrue(sheet.contains(">Diezmos<"))
-        assertTrue(sheet.contains(">Fondo Jóvenes<"))
+        assertTrue(sheet.contains(">FIRMAS<"))
         assertTrue(sheet.contains(">Ana Admin (Administrador general)<"))
         assertTrue(sheet.contains(">Teso Jóvenes<"))
+        assertTrue(sheet.contains(">Autorizado por<"))
         assertTrue(sheet.contains(">NOTA LEGAL<"))
         assertTrue(sheet.contains(">${ReportBuilder.LEGAL_NOTE}<"))
+        assertFalse(sheet.contains(">RESUMEN POR CATEGORÍA"))
+        assertFalse(sheet.contains(">RESUMEN POR FONDO"))
     }
 
     @Test
@@ -102,6 +103,9 @@ class XlsxReportExporterTest {
         val sheet = unzip(XlsxReportExporter.export(report)).getValue("xl/worksheets/sheet2.xml")
 
         assertTrue(sheet.contains(">MOVIMIENTOS DEL PERÍODO · Jóvenes · 01/03/2025 al 31/03/2025<"))
+        assertTrue(sheet.contains(">Fecha<"))
+        assertTrue(sheet.contains(">Descripción<"))
+        assertTrue(sheet.contains(">Responsable<"))
         assertTrue(sheet.contains(">Confirmado<"))
         assertTrue(sheet.contains(">Corregido<"))
         assertTrue(sheet.contains(">Anulado<"))
@@ -113,7 +117,6 @@ class XlsxReportExporterTest {
         assertTrue(sheet.contains("Compra de &quot;materiales&quot;; urgente"))
         assertTrue(sheet.contains("segunda línea &amp; &lt;especial&gt;"))
 
-        // Efecto en saldo: el corregido y el anulado se muestran en 0.00.
         assertTrue(sheet.contains("<v>500.00</v>"))
         assertTrue(sheet.contains("<v>-200.00</v>"))
         assertTrue(sheet.contains("<v>-100.00</v>"))
@@ -129,9 +132,9 @@ class XlsxReportExporterTest {
         assertTrue(summary.contains(">Alcance: María López<"))
         assertFalse(summary.contains(">Saldo inicial<"))
         assertFalse(summary.contains(">Saldo final<"))
-        assertTrue(summary.contains(">Ingresos confirmados<"))
+        assertTrue(summary.contains(">Entradas confirmadas<"))
         assertTrue(summary.contains("<v>300.00</v>"))
-        assertTrue(summary.contains(">Ofrendas<"))
+        assertTrue(summary.contains(">FIRMAS<"))
         val movements = entries.getValue("xl/worksheets/sheet2.xml")
         assertTrue(movements.contains(">MOV-2025-t2<"))
         assertTrue(movements.contains(">MOV-2025-t7<"))
@@ -139,7 +142,7 @@ class XlsxReportExporterTest {
     }
 
     @Test
-    fun `reporte vacio sigue siendo un xlsx valido`() {
+    fun `reporte vacio sigue siendo un xlsx valido con firmas`() {
         val empty = ReportBuilder.build(
             church = ReportFixtures.church,
             actor = ReportFixtures.admin,
@@ -153,6 +156,7 @@ class XlsxReportExporterTest {
         val entries = unzip(XlsxReportExporter.export(empty))
         entries.forEach { (name, xml) -> assertWellFormedXml(name, xml) }
         assertTrue(entries.getValue("xl/worksheets/sheet2.xml").contains(">No hay movimientos registrados en el período seleccionado.<"))
-        assertTrue(entries.getValue("xl/worksheets/sheet1.xml").contains(">Sin movimientos confirmados en el período.<"))
+        assertTrue(entries.getValue("xl/worksheets/sheet1.xml").contains(">FIRMAS<"))
+        assertTrue(entries.getValue("xl/worksheets/sheet1.xml").contains(">NOTA LEGAL<"))
     }
 }

@@ -84,7 +84,17 @@ enum class TransactionStatus(val label: String) {
 }
 
 enum class MemberRole(val label: String) {
-    SECRETARIO("Secretario/a"), TESORERO("Tesorero/a"), MIEMBRO("Miembro")
+    SECRETARIO("Secretario/a"), TESORERO("Tesorero/a"), MIEMBRO("Miembro");
+
+    fun toUserRole(): UserRole = when (this) {
+        SECRETARIO -> UserRole.SECRETARIO
+        TESORERO -> UserRole.TESORERO
+        MIEMBRO -> UserRole.SECRETARIO
+    }
+
+    companion object {
+        fun from(value: String): MemberRole = entries.firstOrNull { it.name == value } ?: MIEMBRO
+    }
 }
 
 enum class SyncConflictStatus(val label: String) {

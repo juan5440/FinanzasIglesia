@@ -123,9 +123,10 @@ class ReportsViewModel @Inject constructor(
             f.copy(loading = false, session = null, departments = emptyList(), users = emptyList())
         } else {
             val accessible = departments
-                .filter { it.status == DepartmentStatus.ACTIVO && (session.isAdmin || it.id in session.accessibleDepartmentIds) }
+                .filter { it.status == DepartmentStatus.ACTIVO && (session.isAdmin || it.id in session.scopedDepartmentIds) }
                 .sortedBy { it.name }
             val deptId = f.departmentId?.takeIf { id -> accessible.any { it.id == id } }
+                ?: session.activeDepartmentId?.takeIf { id -> accessible.any { it.id == id } }
                 ?: accessible.firstOrNull()?.id
             val userId = f.responsibleUserId?.takeIf { id -> users.any { it.id == id && it.churchId == session.churchId } }
             f.copy(
@@ -290,17 +291,15 @@ fun ReportsScreen(
             return@TabScaffold
         }
 
-        InfoBanner(
-            "Los reportes incluyen todos los movimientos del rango (confirmados, corregidos y anulados); solo los Confirmados suman en los totales. " +
-                "Puede exportarlos en PDF (con firmas y nota legal), Excel (.xlsx) o CSV."
-        )
-
-        SectionTitle("Configuración del reporte")
+        SectionTitle("Reporte sencillo")
         AppCard {
             AppDropdown(
-                label = "Tipo de reporte",
+                label = "Ámbito",
                 selected = state.scope,
-                options = ReportScope.entries.map { DropdownOption(it, it.label) },
+                options = listOf(
+                    DropdownOption(ReportScope.DEPARTAMENTO, "Por departamento"),
+                    DropdownOption(ReportScope.GENERAL, "General de la iglesia")
+                ),
                 onSelect = viewModel::onScope
             )
             if (state.scope == ReportScope.DEPARTAMENTO) {
@@ -315,26 +314,17 @@ fun ReportsScreen(
                     Text("No hay departamentos activos a los que tenga acceso.", style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
             }
-            if (state.scope == ReportScope.ENCARGADO) {
-                AppDropdown(
-                    label = "Encargado (responsable de los movimientos)",
-                    selected = state.responsibleUserId,
-                    options = state.users.map { u ->
-                        DropdownOption(u.id, "${u.fullName} · ${u.role.label}")
-                    },
-                    onSelect = viewModel::onResponsible,
-                    placeholder = "Seleccione un usuario"
-                )
-                InfoBanner(
-                    "El reporte por encargado muestra los movimientos registrados por la persona seleccionada. No incluye saldo inicial ni saldo final porque agrupa movimientos por responsable, no por fondo."
-                )
-            }
             Text("Período", style = MaterialTheme.typography.titleSmall, color = Navy)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ReportPeriodPreset.entries.forEach { preset ->
+                listOf(
+                    ReportPeriodPreset.DIARIO to "Hoy",
+                    ReportPeriodPreset.SEMANAL to "Semana",
+                    ReportPeriodPreset.MENSUAL to "Mes",
+                    ReportPeriodPreset.ANUAL to "Año"
+                ).forEach { (preset, label) ->
                     AssistChip(
                         onClick = { viewModel.onPreset(preset) },
-                        label = { Text(preset.label, style = MaterialTheme.typography.bodySmall) },
+                        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
                         colors = AssistChipDefaults.assistChipColors(
                             containerColor = if (state.preset == preset) GoldLight else Color.Transparent,
                             labelColor = if (state.preset == preset) Navy else Muted
@@ -342,18 +332,13 @@ fun ReportsScreen(
                     )
                 }
             }
-            if (state.preset == ReportPeriodPreset.PERSONALIZADO) {
-                DateField(label = "Fecha de inicio", date = state.startDate, onDateChange = viewModel::onStartDate)
-                DateField(label = "Fecha de fin", date = state.endDate, onDateChange = viewModel::onEndDate)
-            } else {
-                LabelValue("Rango calculado", DateUtils.formatPeriod(state.startDate, state.endDate), bold = true)
-                Text(
-                    "Los presets se calculan a partir de la fecha actual (${DateUtils.formatDate(DateUtils.startOfDayUtc(DateUtils.today()))}). Para otro rango elija Personalizado.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted
-                )
-            }
-            InfoBanner("El rango máximo permitido es de 10 años. El reporte queda firmado como elaborado por usted con la fecha y hora de generación.", background = Color(0xFFEAF1F9), foreground = Navy)
+            DateField(label = "Desde", date = state.startDate, onDateChange = viewModel::onStartDate)
+            DateField(label = "Hasta", date = state.endDate, onDateChange = viewModel::onEndDate)
+            Text(
+                "Solo suman los movimientos Confirmados. Al final del reporte se incluyen las firmas.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Muted
+            )
         }
 
         PrimaryButton(
@@ -364,8 +349,40 @@ fun ReportsScreen(
 
         val report = state.report
         if (report != null) {
-            SectionTitle("Vista previa del reporte")
-            ReportPreview(report)
+            SectionTitle("Vista previa")
+            AppCard {
+                Text(report.church.name, style = MaterialTheme.typography.labelMedium, color = Gold, fontWeight = FontWeight.Bold)
+                Text(report.title, style = MaterialTheme.typography.titleLarge, color = Navy)
+                LabelValue("Alcance", report.scopeLabel, bold = true)
+                LabelValue("Período", report.periodLabel)
+            }
+            report.partialScopeNotice?.let { InfoBanner(it) }
+            AppCard {
+                val s = report.summary
+                s.openingCents?.let { LabelValue("Saldo inicial", Money.format(it), bold = true) }
+                LabelValue("Entradas", "+${Money.format(s.incomeCents)}", Green, bold = true)
+                LabelValue("Salidas", "−${Money.format(s.expenseCents)}", Red, bold = true)
+                s.closingCents?.let { LabelValue("Saldo final", Money.format(it), Navy, bold = true) }
+            }
+            SectionTitle("Movimientos (${report.transactions.size})")
+            if (report.transactions.isEmpty()) {
+                AppCard {
+                    Text("No hay movimientos en este rango.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
+            } else {
+                report.transactions.forEach { tx ->
+                    TransactionRow(tx = tx, showDepartment = state.scope == ReportScope.GENERAL)
+                }
+            }
+            AppCard {
+                Text("Firmas", style = MaterialTheme.typography.titleSmall, color = Navy)
+                LabelValue("Elaborado por", report.elaboratedBy)
+                LabelValue("Revisado por", report.reviewedBy ?: "________________________")
+                LabelValue("Autorizado por", report.authorizedBy ?: "________________________")
+                DividerSpaced()
+                Text(report.legalNote, style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+
             SectionTitle("Exportar")
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton(
@@ -384,91 +401,6 @@ fun ReportsScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
-            Text(
-                "Se abrirá el selector de archivos del sistema para elegir dónde guardar el reporte (almacenamiento del dispositivo, Drive local, etc.). " +
-                    "El PDF incluye bloques de firma y la nota legal; Excel y CSV incluyen los mismos datos y la nota legal.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted
-            )
         }
-    }
-}
-
-@Composable
-private fun ReportPreview(report: ReportData) {
-    AppCard {
-        Text(report.church.name, style = MaterialTheme.typography.labelMedium, color = Gold, fontWeight = FontWeight.Bold)
-        Text(report.title, style = MaterialTheme.typography.titleLarge, color = Navy)
-        LabelValue("Alcance", report.scopeLabel, bold = true)
-        LabelValue("Período", report.periodLabel)
-        LabelValue("Preset", report.presetLabel)
-        LabelValue("Generado", DateUtils.formatDateTime(report.generatedAt))
-        LabelValue("Elaborado por", report.generatedByName)
-        LabelValue("Rol", report.generatedByRole)
-        report.reviewedBy?.let { LabelValue("Revisado por (tesorero/a del depto.)", it) }
-    }
-    report.partialScopeNotice?.let {
-        InfoBanner(it)
-    }
-    AppCard {
-        Text("Resumen", style = MaterialTheme.typography.titleSmall, color = Navy)
-        val s = report.summary
-        s.openingCents?.let { LabelValue("Saldo inicial", Money.format(it), bold = true) }
-        LabelValue("Ingresos confirmados", "+${Money.format(s.incomeCents)}", Green, bold = true)
-        LabelValue("Egresos confirmados", "−${Money.format(s.expenseCents)}", Red, bold = true)
-        LabelValue("Transferencias recibidas", "+${Money.format(s.transferInCents)}", Green)
-        LabelValue("Transferencias enviadas", "−${Money.format(s.transferOutCents)}", Red)
-        s.netCents?.let { LabelValue("Movimiento neto del período", Money.formatSigned(it), Navy, bold = true) }
-        s.closingCents?.let { LabelValue("Saldo final", Money.format(it), Navy, bold = true) }
-        DividerSpaced()
-        LabelValue("Movimientos confirmados", s.confirmedCount.toString())
-        LabelValue("Movimientos corregidos (no suman)", s.correctedCount.toString())
-        LabelValue("Movimientos anulados (no suman)", s.annulledCount.toString())
-    }
-    if (report.categoryTotals.isNotEmpty()) {
-        AppCard {
-            Text("Totales por categoría (solo confirmados)", style = MaterialTheme.typography.titleSmall, color = Navy)
-            report.categoryTotals.forEach { c ->
-                LabelValue(
-                    label = "${c.type.label} · ${c.name} (${c.count})",
-                    value = Money.format(c.totalCents),
-                    valueColor = if (c.type.isIncome) Green else Red,
-                    bold = true
-                )
-            }
-        }
-    }
-    if (report.fundTotals.isNotEmpty()) {
-        AppCard {
-            Text("Totales por fondo (solo confirmados)", style = MaterialTheme.typography.titleSmall, color = Navy)
-            report.fundTotals.forEach { f ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("${f.departmentName} · ${f.fundName}", style = MaterialTheme.typography.bodyMedium, color = Navy, fontWeight = FontWeight.SemiBold)
-                    LabelValue("Ingresos / Egresos", "+${Money.format(f.incomeCents)} / −${Money.format(f.expenseCents)}")
-                    LabelValue("Transferencias recibidas / enviadas", "+${Money.format(f.transferInCents)} / −${Money.format(f.transferOutCents)}")
-                    LabelValue("Neto del período", Money.formatSigned(f.netCents), bold = true)
-                    DividerSpaced()
-                }
-            }
-        }
-    }
-    SectionTitle("Movimientos del período (${report.transactions.size})")
-    if (report.transactions.isEmpty()) {
-        AppCard {
-            Text("No hay movimientos registrados en este rango para el alcance seleccionado.", style = MaterialTheme.typography.bodySmall, color = Muted)
-        }
-    } else {
-        report.transactions.forEach { tx ->
-            TransactionRow(tx = tx, showDepartment = true)
-        }
-    }
-    AppCard {
-        Text("Firmas", style = MaterialTheme.typography.titleSmall, color = Navy)
-        LabelValue("Elaborado por", report.elaboratedBy)
-        LabelValue("Revisado por", report.reviewedBy ?: "________________________")
-        LabelValue("Autorizado por", report.authorizedBy ?: "________________________")
-        DividerSpaced()
-        Text("Nota legal", style = MaterialTheme.typography.titleSmall, color = Navy)
-        Text(report.legalNote, style = MaterialTheme.typography.bodySmall, color = Muted)
     }
 }

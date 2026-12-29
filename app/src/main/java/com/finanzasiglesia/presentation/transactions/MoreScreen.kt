@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,7 @@ import com.finanzasiglesia.domain.model.PermissionCode
 import com.finanzasiglesia.domain.model.UserSession
 import com.finanzasiglesia.domain.repository.SessionRepository
 import com.finanzasiglesia.domain.usecase.LogoutUseCase
+import com.finanzasiglesia.domain.usecase.SwitchDepartmentUseCase
 import com.finanzasiglesia.presentation.components.AppCard
 import com.finanzasiglesia.presentation.components.ConfirmDialog
 import com.finanzasiglesia.presentation.components.MainTab
@@ -61,10 +63,15 @@ import javax.inject.Inject
 @HiltViewModel
 class MoreViewModel @Inject constructor(
     sessionRepository: SessionRepository,
-    private val logoutUseCase: LogoutUseCase
+    private val logoutUseCase: LogoutUseCase,
+    private val switchDepartmentUseCase: SwitchDepartmentUseCase
 ) : ViewModel() {
     val session: StateFlow<UserSession?> = sessionRepository.session
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun switchDepartment() {
+        viewModelScope.launch { switchDepartmentUseCase() }
+    }
 
     fun logout() {
         viewModelScope.launch { logoutUseCase() }
@@ -103,11 +110,23 @@ fun MoreScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(s.fullName, style = MaterialTheme.typography.titleMedium, color = Navy)
-                    Text("${s.role.label}${if (s.position.isNotBlank()) " · ${s.position}" else ""}", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text("${s.effectiveRole.label}${if (s.position.isNotBlank()) " · ${s.position}" else ""}", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    s.activeDepartmentName?.let {
+                        Text("Departamento actual: $it", style = MaterialTheme.typography.bodySmall, color = Navy, fontWeight = FontWeight.Medium)
+                    }
                     Text("Usuario: ${s.username}", style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
                 Text("›", style = MaterialTheme.typography.headlineSmall, color = Muted)
             }
+        }
+
+        if (s.accessibleDepartments.size > 1) {
+            MenuTile(
+                Icons.Filled.SwapHoriz,
+                "Cambiar de departamento",
+                "Actualmente en: ${s.activeDepartmentName ?: "Sin seleccionar"} (${s.accessibleDepartments.size} disponibles)",
+                onClick = viewModel::switchDepartment
+            )
         }
 
         val canDepartments = s.can(PermissionCode.ADMINISTRAR_DEPARTAMENTOS)

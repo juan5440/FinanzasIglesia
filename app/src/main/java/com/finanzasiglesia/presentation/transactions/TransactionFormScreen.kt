@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -194,7 +198,7 @@ class TransactionFormViewModel @Inject constructor(
             return
         }
         val departments = departmentRepository.getDepartments(s.churchId)
-            .filter { it.id in s.accessibleDepartmentIds && it.status == DepartmentStatus.ACTIVO }
+            .filter { it.id in s.scopedDepartmentIds && it.status == DepartmentStatus.ACTIVO }
             .sortedBy { it.name }
         val accessibleDeptIds = departments.map { it.id }.toSet()
         val funds = fundRepository.getFunds(s.churchId)
@@ -219,9 +223,9 @@ class TransactionFormViewModel @Inject constructor(
                 }
                 return
             }
-            if (!s.isAdmin && original.departmentId !in s.accessibleDepartmentIds) {
+            if (original.departmentId !in s.scopedDepartmentIds) {
                 _state.update {
-                    it.copy(loading = false, kind = kind, session = s, original = original, loadError = "No tiene acceso al departamento del movimiento original.")
+                    it.copy(loading = false, kind = kind, session = s, original = original, loadError = "El movimiento pertenece a otro departamento. Cambie de departamento para corregirlo.")
                 }
                 return
             }
@@ -276,6 +280,16 @@ class TransactionFormViewModel @Inject constructor(
         val requestedDept = savedStateHandle.stringArg("deptId")
         val requestedFund = funds.firstOrNull { it.departmentId == requestedDept }
         val startFund = requestedFund ?: funds.firstOrNull()
+        val expectedType = if (kind == TxFormKind.EGRESO) TransactionType.EGRESO else TransactionType.INGRESO
+        val typedCategories = categories.filter { it.type == expectedType }
+        val defaultCategory = when (expectedType) {
+            TransactionType.INGRESO -> typedCategories.firstOrNull { it.name.equals("Ofrendas", ignoreCase = true) }
+                ?: typedCategories.firstOrNull { it.name.equals("Donaciones", ignoreCase = true) }
+            TransactionType.EGRESO -> typedCategories.firstOrNull { it.name.equals("Insumos para actividades", ignoreCase = true) }
+                ?: typedCategories.firstOrNull { it.name.equals("Compras", ignoreCase = true) }
+            else -> null
+        } ?: typedCategories.firstOrNull()
+
         _state.update {
             it.copy(
                 loading = false,
@@ -286,6 +300,7 @@ class TransactionFormViewModel @Inject constructor(
                 categories = categories,
                 departmentId = startFund?.departmentId.orEmpty(),
                 fundId = startFund?.id.orEmpty(),
+                categoryId = defaultCategory?.id,
                 loadError = when {
                     departments.isEmpty() -> "No hay departamentos activos a los que tenga acceso."
                     funds.isEmpty() -> "No hay fondos activos disponibles. Solicite al administrador o tesorero crear un fondo."
@@ -416,6 +431,7 @@ class TransactionFormViewModel @Inject constructor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransactionFormScreen(
     onBack: () -> Unit,
@@ -449,8 +465,8 @@ fun TransactionFormScreen(
     }
 
     val title = when (state.kind) {
-        TxFormKind.INGRESO -> "Registrar ingreso"
-        TxFormKind.EGRESO -> "Registrar egreso"
+        TxFormKind.INGRESO -> "Registrar entrada"
+        TxFormKind.EGRESO -> "Registrar salida"
         TxFormKind.CORRECCION -> "Corregir movimiento"
     }
 
@@ -499,14 +515,30 @@ fun TransactionFormScreen(
         }
 
         SectionTitle("Datos del movimiento")
-        AppTextField(
-            value = state.description,
-            onValueChange = viewModel::onDescription,
-            label = "Descripción",
-            singleLine = false,
-            minLines = 2,
-            imeAction = ImeAction.Next
-        )
+        val allowedCategories = state.allowedCategories()
+        if (allowedCategories.isNotEmpty()) {
+            Text(
+                if (state.isExpenseKind()) "Tipo de salida (toque para elegir)" else "Tipo de entrada (toque para elegir)",
+                style = MaterialTheme.typography.bodySmall,
+                color = Muted
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                allowedCategories.forEach { cat ->
+                    FilterChip(
+                        selected = state.categoryId == cat.id,
+                        onClick = { viewModel.onCategory(cat.id) },
+                        label = { Text(cat.name, style = MaterialTheme.typography.bodySmall) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = com.finanzasiglesia.presentation.theme.GoldLight,
+                            selectedLabelColor = Navy
+                        )
+                    )
+                }
+            }
+        }
         AppTextField(
             value = state.amountInput,
             onValueChange = viewModel::onAmount,
@@ -515,22 +547,25 @@ fun TransactionFormScreen(
             keyboardType = KeyboardType.Decimal,
             imeAction = ImeAction.Next
         )
-        AppDropdown(
-            label = if (effectiveType == TransactionType.INGRESO) "Fondo que recibe" else "Fondo que entrega",
-            selected = state.fundId.takeIf { it.isNotBlank() },
-            options = state.funds.map { f ->
-                DropdownOption(f.id, "${f.departmentName} · ${f.name} — Saldo ${Money.format(f.balanceCents)}")
-            },
-            onSelect = viewModel::onFund
+        AppTextField(
+            value = state.description,
+            onValueChange = viewModel::onDescription,
+            label = if (state.isExpenseKind()) "Descripción (ej.: Compra de insumos para actividad)" else "Descripción (ej.: Ofrenda del culto o donación)",
+            singleLine = false,
+            minLines = 2,
+            imeAction = ImeAction.Next
         )
-        AppDropdown(
-            label = "Categoría",
-            selected = state.categoryId,
-            options = state.allowedCategories().map { DropdownOption(it.id, it.name) },
-            onSelect = { viewModel.onCategory(it) },
-            placeholder = "Seleccione una categoría"
-        )
-        DateField(label = "Fecha contable", date = state.date, onDateChange = viewModel::onDate)
+        if (state.funds.size > 1) {
+            AppDropdown(
+                label = if (effectiveType == TransactionType.INGRESO) "Fondo que recibe" else "Fondo de donde sale",
+                selected = state.fundId.takeIf { it.isNotBlank() },
+                options = state.funds.map { f ->
+                    DropdownOption(f.id, "${f.name} — Saldo ${Money.format(f.balanceCents)}")
+                },
+                onSelect = viewModel::onFund
+            )
+        }
+        DateField(label = "Fecha", date = state.date, onDateChange = viewModel::onDate)
         if (state.isExpenseKind()) {
             AppTextField(
                 value = state.beneficiary,
@@ -663,8 +698,8 @@ fun TransactionFormScreen(
         }
         PrimaryButton(
             text = when (state.kind) {
-                TxFormKind.INGRESO -> "Guardar ingreso"
-                TxFormKind.EGRESO -> "Guardar egreso"
+                TxFormKind.INGRESO -> "Guardar entrada"
+                TxFormKind.EGRESO -> "Guardar salida"
                 TxFormKind.CORRECCION -> "Guardar corrección"
             },
             onClick = viewModel::submit,

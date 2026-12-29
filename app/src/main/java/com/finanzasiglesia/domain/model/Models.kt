@@ -17,6 +17,18 @@ data class Church(
     val updatedAt: Long
 )
 
+data class DepartmentAssignmentDraft(
+    val departmentId: String,
+    val role: MemberRole
+)
+
+data class DepartmentAccess(
+    val departmentId: String,
+    val departmentName: String,
+    val description: String = "",
+    val role: MemberRole? = null
+)
+
 data class User(
     val id: String,
     val churchId: String,
@@ -30,7 +42,8 @@ data class User(
     val createdAt: Long,
     val updatedAt: Long,
     val lastAccessAt: Long,
-    val lockedUntil: Long
+    val lockedUntil: Long,
+    val departmentAssignments: List<DepartmentAssignmentDraft> = emptyList()
 ) {
     val isLocked: Boolean get() = lockedUntil > System.currentTimeMillis()
 }
@@ -205,7 +218,8 @@ data class UserContext(
     val role: UserRole,
     val permissions: Set<PermissionCode>,
     val departmentIds: Set<String>,
-    val churchName: String
+    val churchName: String,
+    val activeDepartmentId: String? = null
 ) {
     val isAdmin: Boolean get() = role == UserRole.ADMIN_GENERAL
 
@@ -222,6 +236,13 @@ data class UserContext(
             throw AppException("No tiene acceso al departamento seleccionado.")
         }
     }
+
+    fun requireActiveDepartment(departmentId: String) {
+        if (activeDepartmentId != null && departmentId != activeDepartmentId) {
+            throw AppException("El movimiento o fondo pertenece a otro departamento. Cambie de departamento para operar allí.")
+        }
+        requireDepartment(departmentId)
+    }
 }
 
 data class UserSession(
@@ -234,9 +255,15 @@ data class UserSession(
     val role: UserRole,
     val permissions: Set<PermissionCode>,
     val accessibleDepartmentIds: Set<String>,
-    val churchName: String
+    val churchName: String,
+    val activeDepartmentId: String? = null,
+    val activeDepartmentName: String? = null,
+    val activeDepartmentRole: MemberRole? = null,
+    val effectiveRole: UserRole = role,
+    val accessibleDepartments: List<DepartmentAccess> = emptyList()
 ) {
     val isAdmin: Boolean get() = role == UserRole.ADMIN_GENERAL
+    val scopedDepartmentIds: Set<String> get() = activeDepartmentId?.let(::setOf) ?: accessibleDepartmentIds
     fun can(permission: PermissionCode): Boolean = isAdmin || permission in permissions
 }
 
@@ -250,7 +277,27 @@ data class UserDraft(
     val password: String,
     val pin: String? = null,
     val status: AccountStatus = AccountStatus.ACTIVO,
-    val permissions: Set<PermissionCode>? = null
+    val permissions: Set<PermissionCode>? = null,
+    val departmentAssignments: List<DepartmentAssignmentDraft>? = null
+)
+
+data class RegisterDepartmentDraft(
+    val departmentId: String? = null,
+    val name: String = "",
+    val role: MemberRole = MemberRole.TESORERO
+)
+
+data class RegisterRequest(
+    val fullName: String,
+    val username: String,
+    val password: String,
+    val pin: String?,
+    val churchId: String?,
+    val churchName: String,
+    val pastorName: String,
+    val role: UserRole,
+    val position: String,
+    val departments: List<RegisterDepartmentDraft>
 )
 
 data class FundDraft(

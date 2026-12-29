@@ -716,6 +716,10 @@ class ChurchSettingsViewModel @Inject constructor(
             _state.update { it.copy(actionError = "El nombre de la iglesia debe tener al menos 3 caracteres.") }
             return
         }
+        if (s.pastorName.trim().length < 3) {
+            _state.update { it.copy(actionError = "El nombre del pastor debe tener al menos 3 caracteres.") }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(saving = true, actionError = null) }
             updateChurchUseCase(

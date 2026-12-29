@@ -39,6 +39,8 @@ class TransactionUseCasesTest {
         override suspend fun requireSession(): UserSession = throw AppException("Sin sesión")
         override suspend fun requireContext(): UserContext = context ?: throw AppException("Sin sesión")
         override suspend fun start(userId: String) {}
+        override suspend fun selectDepartment(departmentId: String) {}
+        override suspend fun clearActiveDepartment() {}
         override suspend fun clear() { context = null }
         override suspend fun checkInactivity() {}
         override suspend fun markBackground() {}

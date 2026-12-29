@@ -1,6 +1,8 @@
-# Estructura y Flujo de Trabajo — Finanzas Iglesia
+# Estructura y Flujo de Trabajo — Finanzas Iglesia v1.0
 
-Este documento describe tanto el **flujo operativo de negocio** (cómo circula la información financiera dentro de la app) como el **flujo técnico y de desarrollo** (arquitectura interna y flujo Git).
+Este documento describe el **flujo operativo de negocio** (versión simplificada: solo entradas y salidas, filtros compactos y reportes con firmas) y el **flujo técnico y de desarrollo**.
+
+> Diagramas completos y actualizados en [`DIAGRAMAS.md`](DIAGRAMAS.md). Arquitectura en [`ARQUITECTURA.md`](ARQUITECTURA.md).
 
 ---
 
@@ -11,29 +13,33 @@ flowchart TD
     START([Abrir app]) --> CHECK{¿Existe iglesia?}
     CHECK -->|No| WEL[Bienvenida]
     WEL -->|Nueva iglesia| WIZ[Asistente 7 pasos]
-    WEL -->|Restaurar| RES1[Restaurar .fibk]
-    CHECK -->|Sí, sin sesión| LOG[Login usuario / PIN]
-    LOG -->|Restaurar| RES2[Restaurar .fibk]
-    WIZ --> DASH[Panel Principal]
+    WEL -->|Restaurar .fibk| RES1[Restaurar respaldo desde Bienvenida]
+    CHECK -->|Sí · sin sesión| LOG[Login usuario / contraseña o PIN]
+    LOG -->|Restaurar .fibk| RES2[Restaurar respaldo desde Login]
+    WIZ --> DASH[Inicio]
     LOG -->|OK| DASH
     RES1 --> LOG
     RES2 --> LOG
 
-    DASH --> MOV[Registrar Ingreso / Egreso / Transferencia]
-    MOV --> VAL{¿Período abierto,<br/>permiso y saldo OK?}
-    VAL -->|Egreso > saldo| OVER{¿Admin autoriza<br/>sobregiro?}
+    DASH --> MOV[Movimientos<br/>búsqueda compacta + filtros en una fila]
+    DASH --> FORM[Registrar Entrada o Salida]
+    MOV --> FORM
+    FORM --> VAL{¿Período abierto,<br/>permiso y saldo OK?}
+    VAL -->|Egreso > saldo| OVER{¿Admin autoriza<br/>sobregiro con justificación?}
     OVER -->|No| ERR[Rechazar operación]
-    OVER -->|Sí + justificación| SAVE[Guardar en Room + Comprobante cifrado + Auditoría]
+    OVER -->|Sí| SAVE[Guardar en Room + comprobante cifrado + auditoría]
     VAL -->|Sí| SAVE
 
-    SAVE --> DET[Detalle de movimiento]
+    SAVE --> MOV
+    MOV --> DET[Detalle de movimiento]
     DET -->|Corregir| COR[Original = CORREGIDO<br/>Nuevo = CONFIRMADO -C1]
-    DET -->|Anular| ANU[Estado = ANULADO<br/>Conserva historial]
+    DET -->|Anular| ANU[Estado = ANULADO<br/>Conserva historial y motivo]
 
-    DASH --> REP[Reportes: Depto / General / Encargado]
-    REP --> EXP[Exportar PDF / XLSX / CSV vía SAF]
+    DASH --> REP[Reportes sencillos<br/>Por departamento / General]
+    REP --> PRE[Vista previa: resumen + movimientos + FIRMAS]
+    PRE --> EXP[Exportar PDF / XLSX / CSV vía SAF]
 
-    DASH --> SYNC[Sync Wi-Fi local<br/>Anfitrión <-> Invitado]
+    DASH --> SYNC[Sync Wi-Fi local<br/>Anfitrión ↔ Invitado]
     SYNC -->|Sin conflictos| DONE[Convergencia de dispositivos]
     SYNC -->|Cambio simultáneo| CONF[Resolución manual en sync_conflicts]
 
@@ -41,10 +47,11 @@ flowchart TD
 ```
 
 ### Reglas invariantes del flujo financiero
-1. **Todo saldo es derivado:** `saldo = saldo_inicial + ingresos + transferencias_entrada − egresos − transferencias_salida` considerando solo filas en estado `CONFIRMADO`.
+1. **Todo saldo es derivado:** `saldo = saldo_inicial + entradas − salidas`, considerando solo filas `CONFIRMADO` (el motor conserva los términos de transferencias históricas solo para coherencia de datos previos; la app no crea transferencias).
 2. **Inmutabilidad:** los movimientos confirmados nunca se borran ni sobrescriben en monto; toda corrección crea un reemplazo enlazado (`replacesTransactionId` / `supersededByTransactionId`) y toda anulación cambia su estado con motivo y auditoría.
 3. **Aislamiento multi-iglesia y por departamento:** cada consulta y caso de uso obtiene `churchId` y `departmentIds` desde la sesión autenticada (`SessionRepository`), nunca desde parámetros editables en UI.
-4. **Control de período:** ningún registro, corrección o transferencia procede fuera de un período `ABIERTO`.
+4. **Control de período:** ningún registro ni corrección procede fuera de un período `ABIERTO`.
+5. **Reportes ordenados:** todo reporte (pantalla, PDF, Excel y CSV) termina con bloque de **firmas** (*Elaborado por*, *Revisado por*, *Autorizado por*) y nota legal de control interno.
 
 ---
 
@@ -52,7 +59,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    UI["Compose Screen<br/>(presentation/*)"] -->|Eventos de UI| VM["ViewModel<br/>StateFlow<UiState>"]
+    UI["Compose Screen<br/>(presentation/*)"] -->|Eventos de UI| VM["ViewModel<br/>StateFlow&lt;UiState&gt;"]
     VM -->|Invoca| UC["UseCase<br/>(domain/usecase)"]
     UC -->|Valida sesión, permiso,<br/>iglesia y depto| REPO["Repository Impl<br/>(data/repositories)"]
     REPO -->|db.withTransaction| ROOM["Room / SQLite<br/>(DAOs + Entities)"]
@@ -63,14 +70,14 @@ flowchart LR
 
 ### Responsabilidades por paquete
 - `domain/model`: enums (`UserRole`, `PermissionCode`, `TransactionType`, `TransactionStatus`, `ReportScope`, etc.) y modelos puros (`UserContext`, `Fund`, `Transaction`, `ReportData`).
-- `domain/usecase`: validación de sesión, permisos (`actor.require(...)`), aislamiento departamental (`actor.requireDepartment(...)`) y captura controlada de errores (`appRunCatching`).
-- `domain/report`: `ReportBuilder` (cálculo determinista de resúmenes, saldos de apertura/cierre y totales por categoría/fondo).
-- `data/database` & `data/dao`: esquema Room (`AppDatabase`, 19 entidades) con proyecciones SQL para saldos dinámicos (`Sql.FUND_BALANCE_SELECT`).
+- `domain/usecase`: validación de sesión, permisos (`actor.require(...)`), aislamiento departamental y captura controlada de errores (`appRunCatching`). El registro de transferencias permanece en dominio solo para compatibilidad; no se expone en la UI.
+- `domain/report`: `ReportBuilder` (resumen de saldo inicial, entradas, salidas y saldo final, lista de movimientos, firmas y nota legal; valida permisos y alcance).
+- `data/database` & `data/dao`: esquema Room (`AppDatabase`) con proyecciones SQL para saldos dinámicos.
 - `data/security`: `Pbkdf2PasswordHasher`, `BackupCipher`, `EncryptedReceiptStorage`, `AppPreferences`.
 - `data/synchronization`: `MergePlanner` (función pura de mezcla por hash SHA-256), `SyncEngine` y `LocalSyncTransport` (TCP cifrado AES-256-GCM).
 - `data/backup`: `BackupManager` (snapshot JSON → GZIP → `FIBK1` AES-256-GCM).
-- `data/export`: `PdfReportExporter`, `XlsxReportExporter`, `CsvReportExporter`.
-- `presentation/*`: pantallas Jetpack Compose sin reglas de negocio críticas y navegación por rutas tipadas en `Routes.kt`.
+- `data/export`: `PdfReportExporter`, `XlsxReportExporter`, `CsvReportExporter` (reporte simple, sin tablas de categorías/fondos, con firmas al final).
+- `presentation/*`: pantallas Jetpack Compose y ViewModels por pantalla; navegación en `AppRoot.kt` con rutas en `navigation/Routes.kt`.
 
 ---
 
@@ -86,11 +93,11 @@ flowchart LR
    - Nueva pantalla o ajuste visual → `presentation/` consumiendo `UseCase` y `StateFlow`.
 3. **Verificar pruebas y compilación antes de hacer commit:**
    ```powershell
-   gradle testDebugUnitTest assembleDebug --no-configuration-cache
+   .\gradlew.bat testDebugUnitTest assembleDebug
    ```
 4. **Actualizar artefacto distribuible (si se libera una versión):**
    ```powershell
-   Copy-Item "app\build\outputs\apk\debug\app-debug.apk" "dist\FinanzasIglesia-1.0.0-debug.apk" -Force
+   Copy-Item "app\build\outputs\apk\debug\app-debug.apk" "dist\FinanzasIglesia-debug.apk" -Force
    ```
 5. **Commit y push a GitHub:**
    ```powershell
@@ -101,4 +108,4 @@ flowchart LR
    ```
 6. **Publicar descarga fácil en GitHub Releases (recomendado para usuarios finales):**
    - En tu repositorio de GitHub, ve a **Releases → Draft a new release**.
-   - Crea una etiqueta (ej. `v1.0.0`), adjunta `dist/FinanzasIglesia-1.0.0-debug.apk` (o el APK release firmado) y publica. Así los usuarios descargan el `.apk` con un solo clic desde la sección **Releases**.
+   - Crea una etiqueta (ej. `v1.0.0`), adjunta `dist/FinanzasIglesia-debug.apk` (o el APK release firmado) y publica.

@@ -19,6 +19,7 @@ class AppPreferences @Inject constructor(
     private val dataStore: DataStore<Preferences>
 ) {
     val sessionUserId: Flow<String?> = dataStore.data.map { it[KEY_USER_ID] }
+    val activeDepartmentIdFlow: Flow<String?> = dataStore.data.map { it[KEY_ACTIVE_DEPARTMENT_ID] }
     val deviceIdFlow: Flow<String?> = dataStore.data.map { it[KEY_DEVICE_ID] }
     val screenshotProtection: Flow<Boolean> = dataStore.data.map { it[KEY_SCREENSHOT_PROTECTION] ?: false }
 
@@ -28,10 +29,20 @@ class AppPreferences @Inject constructor(
 
     suspend fun getSessionUserId(): String? = dataStore.data.first()[KEY_USER_ID]
 
+    suspend fun getActiveDepartmentId(): String? = dataStore.data.first()[KEY_ACTIVE_DEPARTMENT_ID]
+
+    suspend fun setActiveDepartmentId(departmentId: String?) {
+        dataStore.edit {
+            if (departmentId.isNullOrBlank()) it.remove(KEY_ACTIVE_DEPARTMENT_ID)
+            else it[KEY_ACTIVE_DEPARTMENT_ID] = departmentId
+        }
+    }
+
     suspend fun setSession(userId: String, now: Long) {
         dataStore.edit {
             it[KEY_USER_ID] = userId
             it[KEY_LAST_ACTIVITY] = now
+            it.remove(KEY_ACTIVE_DEPARTMENT_ID)
         }
     }
 
@@ -39,6 +50,7 @@ class AppPreferences @Inject constructor(
         dataStore.edit {
             it.remove(KEY_USER_ID)
             it.remove(KEY_LAST_ACTIVITY)
+            it.remove(KEY_ACTIVE_DEPARTMENT_ID)
         }
     }
 
@@ -69,6 +81,7 @@ class AppPreferences @Inject constructor(
 
     companion object {
         private val KEY_USER_ID = stringPreferencesKey("session_user_id")
+        private val KEY_ACTIVE_DEPARTMENT_ID = stringPreferencesKey("session_active_department_id")
         private val KEY_LAST_ACTIVITY = longPreferencesKey("session_last_activity")
         private val KEY_DEVICE_ID = stringPreferencesKey("device_id")
         private val KEY_SCREENSHOT_PROTECTION = booleanPreferencesKey("screenshot_protection")

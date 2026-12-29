@@ -1,10 +1,12 @@
 package com.finanzasiglesia.presentation.auth
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,24 +14,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Church
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,36 +46,56 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.finanzasiglesia.domain.model.FundDraft
-import com.finanzasiglesia.domain.model.SetupRequest
+import com.finanzasiglesia.domain.model.Church
+import com.finanzasiglesia.domain.model.ChurchStatus
+import com.finanzasiglesia.domain.model.Department
+import com.finanzasiglesia.domain.model.DepartmentStatus
+import com.finanzasiglesia.domain.model.MemberRole
+import com.finanzasiglesia.domain.model.RegisterDepartmentDraft
+import com.finanzasiglesia.domain.model.RegisterRequest
+import com.finanzasiglesia.domain.model.UserRole
+import com.finanzasiglesia.domain.model.UserSession
+import com.finanzasiglesia.domain.repository.ChurchRepository
+import com.finanzasiglesia.domain.repository.DepartmentRepository
+import com.finanzasiglesia.domain.repository.SessionRepository
+import com.finanzasiglesia.domain.security.CredentialPolicy
 import com.finanzasiglesia.domain.usecase.LoginUseCase
-import com.finanzasiglesia.domain.usecase.SetupChurchUseCase
-import com.finanzasiglesia.util.userMessage
+import com.finanzasiglesia.domain.usecase.LogoutUseCase
+import com.finanzasiglesia.domain.usecase.RegisterUserUseCase
+import com.finanzasiglesia.domain.usecase.SelectDepartmentUseCase
 import com.finanzasiglesia.presentation.backup.LoginRestoreSection
+import com.finanzasiglesia.presentation.components.AppCard
 import com.finanzasiglesia.presentation.components.AppDropdown
 import com.finanzasiglesia.presentation.components.AppPage
 import com.finanzasiglesia.presentation.components.AppPasswordField
 import com.finanzasiglesia.presentation.components.AppTextField
-import com.finanzasiglesia.presentation.components.DateField
+import com.finanzasiglesia.presentation.components.ChipBadge
 import com.finanzasiglesia.presentation.components.DropdownOption
 import com.finanzasiglesia.presentation.components.ErrorBanner
 import com.finanzasiglesia.presentation.components.InfoBanner
+import com.finanzasiglesia.presentation.components.LoadingBox
 import com.finanzasiglesia.presentation.components.PrimaryButton
 import com.finanzasiglesia.presentation.components.SecondaryButton
 import com.finanzasiglesia.presentation.components.SectionTitle
 import com.finanzasiglesia.presentation.theme.Gold
+import com.finanzasiglesia.presentation.theme.GoldLight
 import com.finanzasiglesia.presentation.theme.Ink
 import com.finanzasiglesia.presentation.theme.Muted
 import com.finanzasiglesia.presentation.theme.Navy
 import com.finanzasiglesia.util.Constants
-import com.finanzasiglesia.util.DateUtils
+import com.finanzasiglesia.util.userMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
 // ===================== Splash =====================
@@ -110,7 +129,7 @@ fun SplashScreen() {
 // ===================== Welcome =====================
 
 @Composable
-fun WelcomeScreen(onSetup: () -> Unit, onLogin: () -> Unit) {
+fun WelcomeScreen(onRegister: () -> Unit, onLogin: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
         Box(
             modifier = Modifier
@@ -127,22 +146,22 @@ fun WelcomeScreen(onSetup: () -> Unit, onLogin: () -> Unit) {
                 }
                 Text("FINANZAS IGLESIA", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                 Text(
-                    "Control financiero por departamentos, con trazabilidad completa y funcionamiento sin Internet.",
+                    "Control financiero por departamentos separados, con trazabilidad completa y funcionamiento sin Internet.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.82f)
                 )
             }
         }
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FeatureRow("1", "Configuración guiada", "Cree su iglesia, administrador, primer departamento, secretario, tesorero, fondos iniciales y período financiero en pocos pasos.")
-            FeatureRow("2", "Movimientos trazables", "Ingresos, egresos y transferencias. Las correcciones y anulaciones conservan el original, el motivo, el usuario y la fecha.")
+            FeatureRow("1", "Registro sencillo", "Cree su cuenta indicando su iglesia, pastor, cargo y el departamento o departamentos donde sirve.")
+            FeatureRow("2", "Cuentas separadas por departamento", "Si es secretario/a o tesorero/a en varios departamentos, al iniciar sesión elige a cuál ingresar para mantener sus fondos y movimientos aislados.")
             FeatureRow("3", "Reportes y respaldos", "Reportes en PDF, Excel y CSV; respaldos cifrados; sincronización local entre teléfonos por Wi-Fi.")
             InfoBanner(
-                "La aplicación funciona completamente sin conexión a Internet. La sincronización es local, opcional y requiere que ambos teléfonos estén en la misma red Wi-Fi o zona Wi-Fi del anfitrión.",
+                "La aplicación funciona completamente sin conexión a Internet. Sus datos permanecen guardados localmente en el dispositivo.",
                 background = Color(0xFFEAF1F9), foreground = Navy
             )
             Spacer(Modifier.height(4.dp))
-            PrimaryButton(text = "Configurar mi iglesia", onClick = onSetup, icon = Icons.Filled.Church)
+            PrimaryButton(text = "Crear cuenta / Registrarme", onClick = onRegister, icon = Icons.Filled.PersonAdd)
             TextButton(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
                 Text("Ya tengo cuenta · Iniciar sesión", color = Navy, fontWeight = FontWeight.SemiBold)
             }
@@ -221,7 +240,7 @@ fun LoginScreen(onRegister: () -> Unit, viewModel: LoginViewModel = hiltViewMode
                 Icon(Icons.Filled.Lock, contentDescription = null, tint = Gold, modifier = Modifier.size(30.dp))
                 Text("Bienvenido de nuevo", style = MaterialTheme.typography.titleLarge, color = Color.White)
                 Text(
-                    "Ingrese con su usuario y contraseña, o con su PIN de 6 dígitos si lo configuró.",
+                    "Ingrese con su usuario y contraseña (o PIN de 6 dígitos). Si pertenece a varios departamentos, podrá elegir a cuál ingresar a continuación.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.8f)
                 )
@@ -238,194 +257,217 @@ fun LoginScreen(onRegister: () -> Unit, viewModel: LoginViewModel = hiltViewMode
         PrimaryButton(text = "Ingresar", onClick = viewModel::submit, loading = state.loading, icon = Icons.Filled.Lock)
         InfoBanner("Tras 5 intentos fallidos la cuenta se bloquea temporalmente por 5 minutos. Si su cuenta fue bloqueada, espere o solicite al administrador que restablezca su acceso.")
         TextButton(onClick = onRegister, modifier = Modifier.fillMaxWidth()) {
-            Text("¿Primera vez? Configurar una iglesia", color = Navy, fontWeight = FontWeight.SemiBold)
+            Text("¿No tiene cuenta? Registrarse aquí", color = Navy, fontWeight = FontWeight.SemiBold)
         }
         LoginRestoreSection()
     }
 }
 
-// ===================== Setup (asistente de 7 pasos) =====================
+// ===================== Registro único de usuario =====================
 
-data class SetupUiState(
-    val step: Int = 0,
+private const val NEW_CHURCH_SENTINEL = "__NEW_CHURCH__"
+
+private data class RegisterFormState(
+    val fullName: String = "",
+    val username: String = "",
+    val password: String = "",
+    val passwordConfirm: String = "",
+    val pin: String = "",
+    val selectedChurchOption: String? = null, // null = auto (primera existente o nueva), NEW_CHURCH_SENTINEL = nueva
     val churchName: String = "",
-    val address: String = "",
-    val municipality: String = "",
-    val department: String = "",
-    val contactPhone: String = "",
-    val contactEmail: String = "",
     val pastorName: String = "",
-    val adminFullName: String = "",
-    val adminUsername: String = "",
-    val adminPassword: String = "",
-    val adminPasswordConfirm: String = "",
-    val adminPin: String = "",
-    val departmentName: String = "",
-    val departmentDescription: String = "",
-    val secretaryFullName: String = "",
-    val secretaryUsername: String = "",
-    val secretaryPassword: String = "",
-    val secretaryPasswordConfirm: String = "",
-    val secretaryPin: String = "",
-    val treasurerFullName: String = "",
-    val treasurerUsername: String = "",
-    val treasurerPassword: String = "",
-    val treasurerPasswordConfirm: String = "",
-    val treasurerPin: String = "",
-    val funds: List<FundDraft> = emptyList(),
-    val periodName: String = "Período ${DateUtils.today().year}",
-    val periodStart: LocalDate = LocalDate.of(DateUtils.today().year, 1, 1),
-    val periodEnd: LocalDate = LocalDate.of(DateUtils.today().year, 12, 31),
+    val role: UserRole = UserRole.TESORERO,
+    val position: String = "",
+    val departments: List<RegisterDepartmentDraft> = listOf(
+        RegisterDepartmentDraft(name = "", role = MemberRole.TESORERO)
+    ),
     val loading: Boolean = false,
     val error: String? = null
 )
 
+data class RegisterUiState(
+    val existingChurches: List<Church> = emptyList(),
+    val existingDepartments: List<Department> = emptyList(),
+    val selectedChurchOption: String = NEW_CHURCH_SENTINEL,
+    val creatingNewChurch: Boolean = true,
+    val churchName: String = "",
+    val pastorName: String = "",
+    val selectedChurchPastor: String = "",
+    val fullName: String = "",
+    val username: String = "",
+    val password: String = "",
+    val passwordConfirm: String = "",
+    val pin: String = "",
+    val role: UserRole = UserRole.TESORERO,
+    val position: String = "",
+    val departments: List<RegisterDepartmentDraft> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class SetupViewModel @Inject constructor(
-    private val setupChurchUseCase: SetupChurchUseCase
+class RegisterViewModel @Inject constructor(
+    churchRepository: ChurchRepository,
+    departmentRepository: DepartmentRepository,
+    private val registerUserUseCase: RegisterUserUseCase
 ) : ViewModel() {
-    private val _state = MutableStateFlow(SetupUiState())
-    val state: StateFlow<SetupUiState> = _state.asStateFlow()
 
-    private fun edit(block: (SetupUiState) -> SetupUiState) = _state.update { block(it).copy(error = null) }
+    private val form = MutableStateFlow(RegisterFormState())
+    private val churchesFlow = churchRepository.observeChurches()
 
+    private val selectedChurchIdFlow = combine(churchesFlow, form) { churches, f ->
+        val activeChurches = churches.filter { it.status == ChurchStatus.ACTIVA }
+        when {
+            activeChurches.isEmpty() -> null
+            f.selectedChurchOption == NEW_CHURCH_SENTINEL -> null
+            f.selectedChurchOption != null && activeChurches.any { it.id == f.selectedChurchOption } -> f.selectedChurchOption
+            else -> activeChurches.first().id
+        }
+    }
+
+    private val departmentsFlow = selectedChurchIdFlow.flatMapLatest { churchId ->
+        if (churchId == null) flowOf(emptyList())
+        else departmentRepository.observeDepartments(churchId)
+    }
+
+    val state: StateFlow<RegisterUiState> = combine(
+        churchesFlow,
+        departmentsFlow,
+        form
+    ) { churches, existingDepts, f ->
+        val activeChurches = churches.filter { it.status == ChurchStatus.ACTIVA }
+        val resolvedOption = when {
+            activeChurches.isEmpty() -> NEW_CHURCH_SENTINEL
+            f.selectedChurchOption == NEW_CHURCH_SENTINEL -> NEW_CHURCH_SENTINEL
+            f.selectedChurchOption != null && activeChurches.any { it.id == f.selectedChurchOption } -> f.selectedChurchOption
+            else -> activeChurches.first().id
+        }
+        val selectedChurch = activeChurches.firstOrNull { it.id == resolvedOption }
+        RegisterUiState(
+            existingChurches = activeChurches,
+            existingDepartments = existingDepts.filter { it.status == DepartmentStatus.ACTIVO }.sortedBy { it.name },
+            selectedChurchOption = resolvedOption,
+            creatingNewChurch = selectedChurch == null,
+            churchName = f.churchName,
+            pastorName = f.pastorName,
+            selectedChurchPastor = selectedChurch?.pastorName.orEmpty(),
+            fullName = f.fullName,
+            username = f.username,
+            password = f.password,
+            passwordConfirm = f.passwordConfirm,
+            pin = f.pin,
+            role = f.role,
+            position = f.position,
+            departments = f.departments,
+            loading = f.loading,
+            error = f.error
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RegisterUiState())
+
+    private fun edit(block: (RegisterFormState) -> RegisterFormState) =
+        form.update { block(it).copy(error = null) }
+
+    fun onFullName(v: String) = edit { it.copy(fullName = v) }
+    fun onUsername(v: String) = edit { it.copy(username = v) }
+    fun onPassword(v: String) = edit { it.copy(password = v) }
+    fun onPasswordConfirm(v: String) = edit { it.copy(passwordConfirm = v) }
+    fun onPin(v: String) = edit { it.copy(pin = v.filter(Char::isDigit).take(6)) }
+    fun onChurchOption(option: String) = edit {
+        it.copy(
+            selectedChurchOption = option,
+            departments = it.departments.map { d -> d.copy(departmentId = null) }
+        )
+    }
     fun onChurchName(v: String) = edit { it.copy(churchName = v) }
-    fun onAddress(v: String) = edit { it.copy(address = v) }
-    fun onMunicipality(v: String) = edit { it.copy(municipality = v) }
-    fun onDepartment(v: String) = edit { it.copy(department = v) }
-    fun onContactPhone(v: String) = edit { it.copy(contactPhone = v.filter { c -> c.isDigit() || c == '+' || c == ' ' || c == '-' }) }
-    fun onContactEmail(v: String) = edit { it.copy(contactEmail = v) }
     fun onPastorName(v: String) = edit { it.copy(pastorName = v) }
+    fun onPosition(v: String) = edit { it.copy(position = v) }
 
-    fun onAdminFullName(v: String) = edit { it.copy(adminFullName = v) }
-    fun onAdminUsername(v: String) = edit { it.copy(adminUsername = v) }
-    fun onAdminPassword(v: String) = edit { it.copy(adminPassword = v) }
-    fun onAdminPasswordConfirm(v: String) = edit { it.copy(adminPasswordConfirm = v) }
-    fun onAdminPin(v: String) = edit { it.copy(adminPin = v.filter(Char::isDigit).take(6)) }
-
-    fun onDepartmentName(v: String) = edit { it.copy(departmentName = v) }
-    fun onDepartmentDescription(v: String) = edit { it.copy(departmentDescription = v) }
-
-    fun onSecretaryFullName(v: String) = edit { it.copy(secretaryFullName = v) }
-    fun onSecretaryUsername(v: String) = edit { it.copy(secretaryUsername = v) }
-    fun onSecretaryPassword(v: String) = edit { it.copy(secretaryPassword = v) }
-    fun onSecretaryPasswordConfirm(v: String) = edit { it.copy(secretaryPasswordConfirm = v) }
-    fun onSecretaryPin(v: String) = edit { it.copy(secretaryPin = v.filter(Char::isDigit).take(6)) }
-
-    fun onTreasurerFullName(v: String) = edit { it.copy(treasurerFullName = v) }
-    fun onTreasurerUsername(v: String) = edit { it.copy(treasurerUsername = v) }
-    fun onTreasurerPassword(v: String) = edit { it.copy(treasurerPassword = v) }
-    fun onTreasurerPasswordConfirm(v: String) = edit { it.copy(treasurerPasswordConfirm = v) }
-    fun onTreasurerPin(v: String) = edit { it.copy(treasurerPin = v.filter(Char::isDigit).take(6)) }
-
-    fun addFund(name: String = "") = edit { s -> s.copy(funds = s.funds + FundDraft(name, "", "0.00")) }
-    fun updateFund(index: Int, fund: FundDraft) = edit { s ->
-        s.copy(funds = s.funds.mapIndexed { i, f -> if (i == index) fund else f })
-    }
-    fun removeFund(index: Int) = edit { s -> s.copy(funds = s.funds.filterIndexed { i, _ -> i != index }) }
-
-    fun onPeriodName(v: String) = edit { it.copy(periodName = v) }
-    fun onPeriodStart(v: LocalDate) = edit { it.copy(periodStart = v) }
-    fun onPeriodEnd(v: LocalDate) = edit { it.copy(periodEnd = v) }
-
-    fun back() {
-        val s = _state.value
-        if (s.loading) return
-        if (s.step > 0) edit { it.copy(step = it.step - 1) }
+    fun onRole(role: UserRole) = edit { s ->
+        val defaultMemberRole = when (role) {
+            UserRole.SECRETARIO -> MemberRole.SECRETARIO
+            UserRole.TESORERO, UserRole.ADMIN_GENERAL -> MemberRole.TESORERO
+        }
+        val updatedDepts = if (s.departments.size == 1 && s.departments.first().name.isBlank()) {
+            listOf(s.departments.first().copy(role = defaultMemberRole))
+        } else {
+            s.departments
+        }
+        s.copy(role = role, departments = updatedDepts)
     }
 
-    fun next() {
-        val s = _state.value
+    fun addDepartment() = edit { s ->
+        val defaultRole = if (s.role == UserRole.SECRETARIO) MemberRole.SECRETARIO else MemberRole.TESORERO
+        s.copy(departments = s.departments + RegisterDepartmentDraft(name = "", role = defaultRole))
+    }
+
+    fun updateDepartmentName(index: Int, name: String) = edit { s ->
+        s.copy(departments = s.departments.mapIndexed { i, d ->
+            if (i == index) d.copy(departmentId = null, name = name) else d
+        })
+    }
+
+    fun pickExistingDepartment(index: Int, department: Department) = edit { s ->
+        s.copy(departments = s.departments.mapIndexed { i, d ->
+            if (i == index) d.copy(departmentId = department.id, name = department.name) else d
+        })
+    }
+
+    fun updateDepartmentRole(index: Int, role: MemberRole) = edit { s ->
+        s.copy(departments = s.departments.mapIndexed { i, d ->
+            if (i == index) d.copy(role = role) else d
+        })
+    }
+
+    fun removeDepartment(index: Int) = edit { s ->
+        if (s.departments.size <= 1) s
+        else s.copy(departments = s.departments.filterIndexed { i, _ -> i != index })
+    }
+
+    fun submit() {
+        val ui = state.value
+        val s = form.value
         if (s.loading) return
-        val error = validateStep(s)
-        if (error != null) {
-            _state.update { it.copy(error = error) }
+
+        val err = when {
+            s.fullName.trim().length < 3 -> "El nombre completo debe tener al menos 3 caracteres."
+            CredentialPolicy.validateUsername(s.username) != null -> CredentialPolicy.validateUsername(s.username)
+            CredentialPolicy.validatePassword(s.password, "La contraseña") != null -> CredentialPolicy.validatePassword(s.password, "La contraseña")
+            s.password != s.passwordConfirm -> "Las contraseñas no coinciden."
+            s.pin.isNotBlank() && CredentialPolicy.validatePin(s.pin) != null -> CredentialPolicy.validatePin(s.pin)
+            ui.creatingNewChurch && s.churchName.trim().length < 3 -> "Indique a qué iglesia pertenece (mínimo 3 caracteres)."
+            ui.creatingNewChurch && s.pastorName.trim().length < 3 -> "Indique el nombre del pastor de la iglesia (mínimo 3 caracteres)."
+            s.departments.isEmpty() -> "Agregue al menos un departamento al que pertenece."
+            s.departments.any { it.departmentId.isNullOrBlank() && it.name.trim().length < 3 } ->
+                "Cada departamento debe tener un nombre de al menos 3 caracteres."
+            s.departments.map { it.departmentId ?: it.name.trim().lowercase() }.toSet().size != s.departments.size ->
+                "No repita el mismo departamento más de una vez."
+            else -> null
+        }
+        if (err != null) {
+            form.update { it.copy(error = err) }
             return
         }
-        when (s.step) {
-            6 -> submit()
-            else -> _state.update { it.copy(step = it.step + 1, error = null) }
-        }
-    }
 
-    private fun validateStep(s: SetupUiState): String? = when (s.step) {
-        0 -> when {
-            s.churchName.trim().length < 3 -> "El nombre de la iglesia debe tener al menos 3 caracteres."
-            s.address.trim().isBlank() -> "La dirección es obligatoria."
-            s.municipality.trim().isBlank() -> "El municipio es obligatorio."
-            s.department.isBlank() -> "Seleccione el departamento de El Salvador."
-            s.pastorName.trim().length < 3 -> "Indique el nombre del pastor o representante."
-            else -> null
-        }
-        1 -> validatePerson("administrador", s.adminFullName, s.adminUsername, s.adminPassword, s.adminPasswordConfirm, s.adminPin, optionalPin = true)
-        2 -> when {
-            s.departmentName.trim().length < 3 -> "El nombre del primer departamento debe tener al menos 3 caracteres."
-            else -> null
-        }
-        3 -> validatePerson("secretario/a", s.secretaryFullName, s.secretaryUsername, s.secretaryPassword, s.secretaryPasswordConfirm, s.secretaryPin, optionalPin = true)
-        4 -> validatePerson("tesorero/a", s.treasurerFullName, s.treasurerUsername, s.treasurerPassword, s.treasurerPasswordConfirm, s.treasurerPin, optionalPin = true)
-        5 -> when {
-            s.funds.isEmpty() -> "Agregue al menos un fondo inicial."
-            s.funds.any { it.name.trim().length < 3 } -> "Cada fondo debe tener un nombre de al menos 3 caracteres."
-            s.funds.map { it.name.trim().lowercase() }.toSet().size != s.funds.size -> "No repita nombres de fondos."
-            s.funds.any { com.finanzasiglesia.util.Money.parseToCents(it.initialBalanceInput) == null } -> "Revise los saldos iniciales: use montos como 0.00 o 150.00."
-            else -> null
-        }
-        6 -> when {
-            s.periodName.trim().length < 3 -> "El nombre del período debe tener al menos 3 caracteres."
-            s.periodStart > s.periodEnd -> "La fecha de inicio del período no puede ser posterior a la de fin."
-            else -> null
-        }
-        else -> null
-    }
-
-    private fun validatePerson(
-        role: String, fullName: String, username: String, password: String, confirm: String, pin: String, optionalPin: Boolean
-    ): String? {
-        if (fullName.trim().length < 3) return "El nombre completo del $role debe tener al menos 3 caracteres."
-        com.finanzasiglesia.domain.security.CredentialPolicy.validateUsername(username)?.let { return "Usuario del $role: $it" }
-        com.finanzasiglesia.domain.security.CredentialPolicy.validatePassword(password, "La contraseña del $role")?.let { return it }
-        if (password != confirm) return "Las contraseñas del $role no coinciden."
-        if (!optionalPin || pin.isNotBlank()) {
-            com.finanzasiglesia.domain.security.CredentialPolicy.validatePin(pin)?.let { return "PIN del $role: $it" }
-        }
-        return null
-    }
-
-    private fun submit() {
-        val s = _state.value
-        val request = SetupRequest(
+        val churchId = if (ui.creatingNewChurch) null else ui.selectedChurchOption
+        val request = RegisterRequest(
+            fullName = s.fullName,
+            username = s.username,
+            password = s.password,
+            pin = s.pin.takeIf { it.isNotBlank() },
+            churchId = churchId,
             churchName = s.churchName,
-            address = s.address,
-            municipality = s.municipality,
-            department = s.department,
-            contactPhone = s.contactPhone,
-            contactEmail = s.contactEmail,
             pastorName = s.pastorName,
-            adminFullName = s.adminFullName,
-            adminUsername = s.adminUsername,
-            adminPassword = s.adminPassword,
-            adminPin = s.adminPin,
-            departmentName = s.departmentName,
-            departmentDescription = s.departmentDescription,
-            secretaryFullName = s.secretaryFullName,
-            secretaryUsername = s.secretaryUsername,
-            secretaryPassword = s.secretaryPassword,
-            secretaryPin = s.secretaryPin,
-            treasurerFullName = s.treasurerFullName,
-            treasurerUsername = s.treasurerUsername,
-            treasurerPassword = s.treasurerPassword,
-            treasurerPin = s.treasurerPin,
-            funds = s.funds,
-            periodName = s.periodName,
-            periodStart = DateUtils.startOfDayUtc(s.periodStart),
-            periodEnd = DateUtils.endOfDayUtc(s.periodEnd)
+            role = s.role,
+            position = s.position,
+            departments = s.departments
         )
+
         viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null) }
-            setupChurchUseCase(request).fold(
-                onSuccess = { _state.update { it.copy(loading = false) } },
-                onFailure = { e -> _state.update { it.copy(loading = false, error = e.userMessage()) } }
+            form.update { it.copy(loading = true, error = null) }
+            registerUserUseCase(request).fold(
+                onSuccess = { form.update { it.copy(loading = false) } },
+                onFailure = { e -> form.update { it.copy(loading = false, error = e.userMessage()) } }
             )
         }
     }
@@ -433,189 +475,323 @@ class SetupViewModel @Inject constructor(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SetupScreen(onBack: () -> Unit, viewModel: SetupViewModel = hiltViewModel()) {
+fun RegisterScreen(onBack: () -> Unit, viewModel: RegisterViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val steps = listOf(
-        "Iglesia", "Administrador", "Primer departamento", "Secretario/a", "Tesorero/a", "Fondos iniciales", "Período financiero"
-    )
+
     AppPage(
-        title = "Configuración inicial",
-        subtitle = "Paso ${state.step + 1} de ${steps.size} · ${steps[state.step]}",
-        onBack = { if (state.step > 0) viewModel.back() else onBack() }
+        title = "Registro de usuario",
+        subtitle = "Una sola cuenta con sus departamentos",
+        onBack = onBack
     ) {
-        LinearProgressIndicator(
-            progress = { (state.step + 1) / steps.size.toFloat() },
-            modifier = Modifier.fillMaxWidth().height(6.dp),
-            color = Gold,
-            trackColor = Color(0xFFE4E7EC)
-        )
         state.error?.let { ErrorBanner(it) }
 
-        when (state.step) {
-            0 -> StepChurch(state, viewModel)
-            1 -> StepPerson(
-                title = "Administrador general",
-                help = "Tendrá control total de la iglesia: departamentos, usuarios, permisos, reportes, respaldos y sincronización.",
-                fullName = state.adminFullName, onFullName = viewModel::onAdminFullName,
-                username = state.adminUsername, onUsername = viewModel::onAdminUsername,
-                password = state.adminPassword, onPassword = viewModel::onAdminPassword,
-                confirm = state.adminPasswordConfirm, onConfirm = viewModel::onAdminPasswordConfirm,
-                pin = state.adminPin, onPin = viewModel::onAdminPin
+        SectionTitle("Datos personales")
+        AppTextField(state.fullName, viewModel::onFullName, "Nombre completo", enabled = !state.loading, imeAction = ImeAction.Next)
+        AppTextField(
+            state.username,
+            viewModel::onUsername,
+            "Nombre de usuario (minúsculas, sin espacios)",
+            enabled = !state.loading,
+            imeAction = ImeAction.Next
+        )
+        AppPasswordField(
+            state.password,
+            viewModel::onPassword,
+            "Contraseña (mínimo 8, letras y números)",
+            imeAction = ImeAction.Next
+        )
+        AppPasswordField(
+            state.passwordConfirm,
+            viewModel::onPasswordConfirm,
+            "Confirmar contraseña",
+            imeAction = ImeAction.Next
+        )
+        AppTextField(
+            state.pin,
+            viewModel::onPin,
+            "PIN de 6 dígitos (opcional)",
+            keyboardType = KeyboardType.NumberPassword,
+            enabled = !state.loading,
+            supportingText = "Opcional para ingresar más rápido en este teléfono.",
+            imeAction = ImeAction.Next
+        )
+
+        SectionTitle("Iglesia y pastor")
+        if (state.existingChurches.isNotEmpty()) {
+            val options = state.existingChurches.map {
+                DropdownOption(it.id, "${it.name} · Pastor: ${it.pastorName.ifBlank { "No indicado" }}")
+            } + DropdownOption(NEW_CHURCH_SENTINEL, "Registrar otra iglesia")
+            AppDropdown(
+                label = "Iglesia a la que pertenece",
+                selected = state.selectedChurchOption,
+                options = options,
+                onSelect = viewModel::onChurchOption,
+                enabled = !state.loading
             )
-            2 -> {
-                SectionTitle("Datos del departamento")
-                InfoBanner("El primer departamento es obligatorio. El administrador general tendrá acceso a todos los departamentos; el secretario y el tesorero que cree a continuación quedarán asignados a este departamento y luego podrá agregar más departamentos y miembros.")
-                AppTextField(state.departmentName, viewModel::onDepartmentName, "Nombre del departamento")
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Sugerencias (toque para usar)", style = MaterialTheme.typography.bodySmall, color = Muted)
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Constants.SUGGESTED_DEPARTMENTS.forEach { suggestion ->
-                            AssistChip(onClick = { viewModel.onDepartmentName(suggestion) }, label = { Text(suggestion, style = MaterialTheme.typography.bodySmall) })
+            if (!state.creatingNewChurch && state.selectedChurchPastor.isNotBlank()) {
+                InfoBanner("Pastor registrado: ${state.selectedChurchPastor}")
+            }
+        }
+        if (state.creatingNewChurch) {
+            AppTextField(state.churchName, viewModel::onChurchName, "Nombre de la iglesia", enabled = !state.loading, imeAction = ImeAction.Next)
+            AppTextField(state.pastorName, viewModel::onPastorName, "Nombre del pastor", enabled = !state.loading, imeAction = ImeAction.Next)
+        }
+
+        SectionTitle("Cargo")
+        AppDropdown(
+            label = "Cargo principal",
+            selected = state.role,
+            options = UserRole.entries.map { DropdownOption(it, it.label) },
+            onSelect = viewModel::onRole,
+            enabled = !state.loading
+        )
+        Text(state.role.description, style = MaterialTheme.typography.bodySmall, color = Muted)
+        AppTextField(
+            state.position,
+            viewModel::onPosition,
+            "Detalle del cargo (opcional, ej.: Tesorero de jóvenes)",
+            enabled = !state.loading,
+            imeAction = ImeAction.Done
+        )
+
+        SectionTitle("Departamento(s) al que pertenece")
+        InfoBanner(
+            "Una persona puede pertenecer a uno o varios departamentos y ser secretario/a o tesorero/a en cada uno. Cada departamento maneja sus fondos y movimientos completamente por separado."
+        )
+
+        state.departments.forEachIndexed { index, dept ->
+            AppCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Departamento #${index + 1}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Navy,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (state.departments.size > 1) {
+                        IconButton(onClick = { viewModel.removeDepartment(index) }, enabled = !state.loading) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Quitar departamento", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
-                AppTextField(state.departmentDescription, viewModel::onDepartmentDescription, "Descripción (opcional)", singleLine = false, minLines = 2, imeAction = ImeAction.Done)
-            }
-            3 -> StepPerson(
-                title = "Secretario/a",
-                help = "Se creará con permisos por defecto para secretaría: ver y registrar ingresos, revisar operaciones, generar reportes y sincronizar. El administrador podrá ajustar sus permisos después.",
-                fullName = state.secretaryFullName, onFullName = viewModel::onSecretaryFullName,
-                username = state.secretaryUsername, onUsername = viewModel::onSecretaryUsername,
-                password = state.secretaryPassword, onPassword = viewModel::onSecretaryPassword,
-                confirm = state.secretaryPasswordConfirm, onConfirm = viewModel::onSecretaryPasswordConfirm,
-                pin = state.secretaryPin, onPin = viewModel::onSecretaryPin
-            )
-            4 -> StepPerson(
-                title = "Tesorero/a",
-                help = "Se creará con permisos por defecto para tesorería: registrar ingresos y egresos, administrar fondos, generar reportes y sincronizar.",
-                fullName = state.treasurerFullName, onFullName = viewModel::onTreasurerFullName,
-                username = state.treasurerUsername, onUsername = viewModel::onTreasurerUsername,
-                password = state.treasurerPassword, onPassword = viewModel::onTreasurerPassword,
-                confirm = state.treasurerPasswordConfirm, onConfirm = viewModel::onTreasurerPasswordConfirm,
-                pin = state.treasurerPin, onPin = viewModel::onTreasurerPin
-            )
-            5 -> StepFunds(state, viewModel)
-            6 -> StepPeriod(state, viewModel)
-        }
-
-        Spacer(Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (state.step > 0) {
-                OutlinedButton(
-                    onClick = viewModel::back,
-                    modifier = Modifier.weight(1f).height(52.dp),
+                AppTextField(
+                    value = dept.name,
+                    onValueChange = { viewModel.updateDepartmentName(index, it) },
+                    label = "Nombre del departamento",
                     enabled = !state.loading,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Navy)
-                ) { Text("Atrás") }
-            }
-            PrimaryButton(
-                text = if (state.step == 6) "Configurar y comenzar" else "Continuar",
-                onClick = viewModel::next,
-                modifier = Modifier.weight(1.4f),
-                loading = state.loading
-            )
-        }
-        if (state.step == 0) {
-            Text(
-                "Todos los datos se guardan únicamente en este dispositivo. Al finalizar se iniciará sesión como administrador general.",
-                style = MaterialTheme.typography.bodySmall, color = Muted
-            )
-        }
-    }
-}
-
-@Composable
-private fun StepChurch(state: SetupUiState, vm: SetupViewModel) {
-    SectionTitle("Datos de la iglesia")
-    AppTextField(state.churchName, vm::onChurchName, "Nombre de la iglesia")
-    AppTextField(state.address, vm::onAddress, "Dirección")
-    AppTextField(state.municipality, vm::onMunicipality, "Municipio")
-    AppDropdown(
-        label = "Departamento de El Salvador",
-        selected = state.department.takeIf { it.isNotBlank() },
-        options = Constants.EL_SALVADOR_DEPARTMENTS.map { DropdownOption(it, it) },
-        onSelect = vm::onDepartment,
-        placeholder = "Seleccione el departamento"
-    )
-    AppTextField(state.pastorName, vm::onPastorName, "Pastor o representante legal")
-    AppTextField(state.contactPhone, vm::onContactPhone, "Teléfono de contacto (opcional)", keyboardType = KeyboardType.Phone)
-    AppTextField(state.contactEmail, vm::onContactEmail, "Correo electrónico (opcional)", keyboardType = KeyboardType.Email, imeAction = ImeAction.Done)
-}
-
-@Composable
-private fun StepPerson(
-    title: String,
-    help: String,
-    fullName: String, onFullName: (String) -> Unit,
-    username: String, onUsername: (String) -> Unit,
-    password: String, onPassword: (String) -> Unit,
-    confirm: String, onConfirm: (String) -> Unit,
-    pin: String, onPin: (String) -> Unit
-) {
-    SectionTitle(title)
-    InfoBanner(help)
-    AppTextField(fullName, onFullName, "Nombre completo")
-    AppTextField(username, onUsername, "Nombre de usuario (minúsculas, sin espacios)")
-    AppPasswordField(password, onPassword, "Contraseña (mínimo 8, con letras y números)")
-    AppPasswordField(confirm, onConfirm, "Confirmar contraseña")
-    AppTextField(
-        pin, onPin, "PIN de 6 dígitos (opcional)", keyboardType = KeyboardType.NumberPassword,
-        supportingText = "Si lo deja vacío, esta persona iniciará sesión solo con su contraseña.", imeAction = ImeAction.Done
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun StepFunds(state: SetupUiState, vm: SetupViewModel) {
-    SectionTitle("Fondos iniciales")
-    InfoBanner("Registre los fondos con su saldo inicial real a la fecha de inicio del período. Puede agregar varios fondos por departamento (por ejemplo: general, ofrendas, actividades).")
-    state.funds.forEachIndexed { index, fund ->
-        Surface(color = Color.White, shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE4E7EC))) {
-            Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Fondo #${index + 1}", style = MaterialTheme.typography.titleSmall, color = Navy, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { vm.removeFund(index) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Quitar fondo", tint = MaterialTheme.colorScheme.error)
+                    imeAction = ImeAction.Done
+                )
+                if (state.existingDepartments.isNotEmpty()) {
+                    Text("Departamentos existentes de esta iglesia:", style = MaterialTheme.typography.labelSmall, color = Muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.existingDepartments.forEach { existing ->
+                            AssistChip(
+                                onClick = { viewModel.pickExistingDepartment(index, existing) },
+                                label = { Text(existing.name, style = MaterialTheme.typography.bodySmall) }
+                            )
+                        }
                     }
                 }
-                AppTextField(fund.name, { vm.updateFund(index, fund.copy(name = it)) }, "Nombre del fondo")
-                AppTextField(fund.description, { vm.updateFund(index, fund.copy(description = it)) }, "Descripción (opcional)")
-                AppTextField(
-                    fund.initialBalanceInput,
-                    { vm.updateFund(index, fund.copy(initialBalanceInput = it.filter { c -> c.isDigit() || c == '.' || c == ',' })) },
-                    "Saldo inicial (USD)", keyboardType = KeyboardType.Decimal, prefix = "$", imeAction = ImeAction.Done
+                val suggestions = Constants.SUGGESTED_DEPARTMENTS.filter { sug ->
+                    state.existingDepartments.none { it.name.equals(sug, ignoreCase = true) }
+                }
+                if (suggestions.isNotEmpty()) {
+                    Text("Sugerencias rápidas:", style = MaterialTheme.typography.labelSmall, color = Muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        suggestions.forEach { suggestion ->
+                            AssistChip(
+                                onClick = { viewModel.updateDepartmentName(index, suggestion) },
+                                label = { Text(suggestion, style = MaterialTheme.typography.bodySmall) }
+                            )
+                        }
+                    }
+                }
+                AppDropdown(
+                    label = "Cargo en este departamento",
+                    selected = dept.role,
+                    options = listOf(
+                        DropdownOption(MemberRole.TESORERO, MemberRole.TESORERO.label),
+                        DropdownOption(MemberRole.SECRETARIO, MemberRole.SECRETARIO.label)
+                    ),
+                    onSelect = { viewModel.updateDepartmentRole(index, it) },
+                    enabled = !state.loading
                 )
             }
         }
+
+        SecondaryButton(
+            text = "Agregar otro departamento",
+            onClick = viewModel::addDepartment,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !state.loading,
+            icon = Icons.Filled.Add
+        )
+
+        Spacer(Modifier.height(4.dp))
+        PrimaryButton(
+            text = "Crear cuenta y comenzar",
+            onClick = viewModel::submit,
+            loading = state.loading,
+            icon = Icons.Filled.PersonAdd
+        )
+        Text(
+            "Si agrega varios departamentos, al finalizar podrá indicar a cuál departamento desea ingresar primero.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted
+        )
     }
-    SecondaryButton(text = "Agregar fondo", onClick = { vm.addFund() }, icon = Icons.Filled.Add)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Fondos sugeridos (toque para agregar)", style = MaterialTheme.typography.bodySmall, color = Muted)
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Constants.SUGGESTED_FUNDS.filter { s -> state.funds.none { it.name.equals(s, ignoreCase = true) } }.forEach { suggestion ->
-                AssistChip(onClick = { vm.addFund(suggestion) }, label = { Text(suggestion, style = MaterialTheme.typography.bodySmall) })
-            }
+}
+
+// ===================== Selector de departamento =====================
+
+data class SelectDepartmentUiState(
+    val loading: Boolean = true,
+    val session: UserSession? = null,
+    val selectingId: String? = null,
+    val error: String? = null
+)
+
+@HiltViewModel
+class SelectDepartmentViewModel @Inject constructor(
+    sessionRepository: SessionRepository,
+    private val selectDepartmentUseCase: SelectDepartmentUseCase,
+    private val logoutUseCase: LogoutUseCase
+) : ViewModel() {
+
+    private val selectingId = MutableStateFlow<String?>(null)
+    private val error = MutableStateFlow<String?>(null)
+
+    val state: StateFlow<SelectDepartmentUiState> = combine(
+        sessionRepository.session,
+        selectingId,
+        error
+    ) { session, selId, err ->
+        SelectDepartmentUiState(
+            loading = session == null,
+            session = session,
+            selectingId = selId,
+            error = err
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SelectDepartmentUiState())
+
+    fun select(departmentId: String) {
+        if (selectingId.value != null) return
+        viewModelScope.launch {
+            selectingId.value = departmentId
+            error.value = null
+            selectDepartmentUseCase(departmentId).fold(
+                onSuccess = { selectingId.value = null },
+                onFailure = { e ->
+                    selectingId.value = null
+                    error.value = e.userMessage()
+                }
+            )
         }
+    }
+
+    fun logout() {
+        viewModelScope.launch { logoutUseCase() }
     }
 }
 
 @Composable
-private fun StepPeriod(state: SetupUiState, vm: SetupViewModel) {
-    SectionTitle("Período financiero inicial")
-    InfoBanner("Los movimientos solo pueden registrarse dentro de un período financiero abierto. Se creará un período abierto con las fechas elegidas; luego el administrador podrá crear o cerrar períodos.")
-    AppTextField(state.periodName, vm::onPeriodName, "Nombre del período")
-    DateField("Fecha de inicio", state.periodStart, vm::onPeriodStart)
-    DateField("Fecha de fin", state.periodEnd, vm::onPeriodEnd)
-    Surface(color = Color(0xFFEAF1F9), shape = RoundedCornerShape(12.dp)) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Resumen", style = MaterialTheme.typography.titleSmall, color = Navy)
-            Text("Iglesia: ${state.churchName}", style = MaterialTheme.typography.bodySmall)
-            Text("Administrador: ${state.adminFullName} (${state.adminUsername.lowercase()})", style = MaterialTheme.typography.bodySmall)
-            Text("Departamento: ${state.departmentName}", style = MaterialTheme.typography.bodySmall)
-            Text("Secretario/a: ${state.secretaryFullName}", style = MaterialTheme.typography.bodySmall)
-            Text("Tesorero/a: ${state.treasurerFullName}", style = MaterialTheme.typography.bodySmall)
-            Text("Fondos: ${state.funds.size}", style = MaterialTheme.typography.bodySmall)
+fun SelectDepartmentScreen(
+    viewModel: SelectDepartmentViewModel = hiltViewModel()
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val session = state.session
+
+    AppPage(
+        title = "Seleccionar departamento",
+        subtitle = session?.churchName,
+        scrollable = true
+    ) {
+        if (state.loading || session == null) {
+            LoadingBox()
+            return@AppPage
         }
+
+        Surface(color = Navy, shape = RoundedCornerShape(18.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    "Hola, ${session.fullName}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White
+                )
+                Text(
+                    "¿A qué departamento desea ingresar?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Gold
+                )
+                Text(
+                    "Cada departamento maneja sus cuentas, fondos y movimientos de forma separada. Seleccione uno para trabajar en él.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.82f)
+                )
+            }
+        }
+
+        state.error?.let { ErrorBanner(it) }
+
+        if (session.accessibleDepartments.isEmpty()) {
+            InfoBanner(
+                "Su cuenta aún no tiene departamentos activos asignados. Solicite al administrador que lo asigne a un departamento o cierre sesión."
+            )
+        } else {
+            SectionTitle("Sus departamentos (${session.accessibleDepartments.size})")
+            session.accessibleDepartments.forEach { dept ->
+                val isSelecting = state.selectingId == dept.departmentId
+                AppCard(onClick = { if (state.selectingId == null) viewModel.select(dept.departmentId) }) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(color = Color(0xFFEAF1F9), shape = RoundedCornerShape(12.dp)) {
+                            Icon(
+                                Icons.Filled.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = Navy,
+                                modifier = Modifier.padding(10.dp).size(24.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                dept.departmentName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Navy,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (dept.description.isNotBlank()) {
+                                Text(dept.description, style = MaterialTheme.typography.bodySmall, color = Muted)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ChipBadge(
+                                    text = dept.role?.label ?: "Administrador general",
+                                    background = GoldLight,
+                                    foreground = Navy
+                                )
+                            }
+                        }
+                        if (isSelecting) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Navy)
+                        } else {
+                            Text("›", style = MaterialTheme.typography.headlineSmall, color = Muted)
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        SecondaryButton(
+            text = "Cerrar sesión",
+            onClick = viewModel::logout,
+            modifier = Modifier.fillMaxWidth(),
+            danger = true,
+            icon = Icons.Filled.Lock
+        )
     }
 }

@@ -1,5 +1,6 @@
 package com.finanzasiglesia.domain.repository
 
+import com.finanzasiglesia.domain.model.RegisterRequest
 import com.finanzasiglesia.domain.model.SetupRequest
 import com.finanzasiglesia.domain.model.User
 import com.finanzasiglesia.domain.model.UserContext
@@ -10,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 interface AuthRepository {
     /** Inicia sesión y guarda la sesión activa. Lanza AppException con mensaje para el usuario. */
     suspend fun login(username: String, credential: String): UserSession
+
+    /** Registra un único usuario con su iglesia, pastor, cargo y departamento(s). */
+    suspend fun registerUser(request: RegisterRequest, switchSession: Boolean = true): UserSession
 
     suspend fun logout()
 

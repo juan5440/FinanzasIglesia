@@ -50,7 +50,7 @@ class CreateFundUseCase @Inject constructor(
     suspend operator fun invoke(departmentId: String, draft: FundDraft): Result<Fund> = appRunCatching {
         val actor = session.requireContext()
         actor.require(PermissionCode.ADMINISTRAR_FONDOS)
-        actor.requireDepartment(departmentId)
+        actor.requireActiveDepartment(departmentId)
         val cents = Money.parseToCents(draft.initialBalanceInput)
             ?: throw AppException("El saldo inicial no es un monto válido. Use por ejemplo 150.00.")
         if (cents < 0) throw AppException("El saldo inicial no puede ser negativo.")
@@ -66,7 +66,7 @@ class UpdateFundUseCase @Inject constructor(
         val actor = session.requireContext()
         actor.require(PermissionCode.ADMINISTRAR_FONDOS)
         val fund = repository.getFund(fundId) ?: throw AppException("Fondo no encontrado.")
-        actor.requireDepartment(fund.departmentId)
+        actor.requireActiveDepartment(fund.departmentId)
         if (fund.churchId != actor.churchId) throw AppException("El fondo no pertenece a su iglesia.")
         repository.updateFund(actor, fundId, draft.copy(name = draft.name.trim(), description = draft.description.trim()))
     }

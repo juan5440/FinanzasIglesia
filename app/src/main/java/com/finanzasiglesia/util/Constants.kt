@@ -22,12 +22,13 @@ object Constants {
     )
 
     val DEFAULT_INCOME_CATEGORIES = listOf(
-        "Diezmos", "Ofrendas", "Donaciones", "Actividades", "Aportes", "Otros ingresos"
+        "Ofrendas", "Donaciones", "Actividades", "Diezmos", "Aportes", "Otros ingresos"
     )
 
     val DEFAULT_EXPENSE_CATEGORIES = listOf(
-        "Alimentación", "Transporte", "Materiales", "Servicios", "Mantenimiento",
-        "Actividades", "Ayuda social", "Construcción", "Otros gastos"
+        "Insumos para actividades", "Compras", "Alimentación", "Materiales",
+        "Servicios", "Transporte", "Mantenimiento", "Ayuda social",
+        "Construcción", "Otros gastos"
     )
 
     val SUGGESTED_FUNDS = listOf(

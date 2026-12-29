@@ -24,12 +24,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.finanzasiglesia.domain.model.AccountStatus
 import com.finanzasiglesia.domain.model.ALL_PERMISSIONS
+import com.finanzasiglesia.domain.model.Department
+import com.finanzasiglesia.domain.model.DepartmentAssignmentDraft
+import com.finanzasiglesia.domain.model.DepartmentStatus
+import com.finanzasiglesia.domain.model.MemberRole
 import com.finanzasiglesia.domain.model.PermissionCode
 import com.finanzasiglesia.domain.model.User
 import com.finanzasiglesia.domain.model.UserDraft
 import com.finanzasiglesia.domain.model.UserRole
 import com.finanzasiglesia.domain.model.UserSession
 import com.finanzasiglesia.domain.model.defaultPermissionsFor
+import com.finanzasiglesia.domain.repository.DepartmentRepository
 import com.finanzasiglesia.domain.repository.SessionRepository
 import com.finanzasiglesia.domain.repository.UserRepository
 import com.finanzasiglesia.domain.usecase.CreateUserUseCase
@@ -184,6 +189,9 @@ private fun UserCard(user: User, currentUserId: String, editable: Boolean, onEdi
         }
         DividerSpaced()
         LabelValue("Permisos", if (user.role == UserRole.ADMIN_GENERAL) "Todos (administrador general)" else "${user.permissions.size} de ${PermissionCode.entries.size}")
+        if (user.role != UserRole.ADMIN_GENERAL) {
+            LabelValue("Departamentos", user.departmentAssignments.size.toString())
+        }
         LabelValue("Último acceso", if (user.lastAccessAt > 0) DateUtils.formatDateTime(user.lastAccessAt) else "Nunca")
         if (editable) {
             SecondaryButton(
@@ -209,6 +217,8 @@ data class UserFormUiState(
     val status: AccountStatus = AccountStatus.ACTIVO,
     val originalStatus: AccountStatus = AccountStatus.ACTIVO,
     val permissions: Set<PermissionCode> = defaultPermissionsFor(UserRole.SECRETARIO),
+    val churchDepartments: List<Department> = emptyList(),
+    val departmentAssignments: Map<String, MemberRole> = emptyMap(),
     val password: String = "",
     val passwordConfirm: String = "",
     val pin: String = "",
@@ -225,6 +235,7 @@ class UserFormViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val sessionRepository: SessionRepository,
     private val userRepository: UserRepository,
+    private val departmentRepository: DepartmentRepository,
     private val createUserUseCase: CreateUserUseCase,
     private val updateUserUseCase: UpdateUserUseCase
 ) : ViewModel() {
@@ -246,9 +257,12 @@ class UserFormViewModel @Inject constructor(
             _state.update { it.copy(loading = false, loadError = "No tiene permiso para: ${PermissionCode.ADMINISTRAR_USUARIOS.label}.") }
             return
         }
+        val churchDepts = departmentRepository.getDepartments(session.churchId)
+            .filter { it.status == DepartmentStatus.ACTIVO }
+            .sortedBy { it.name }
         val userId = savedStateHandle.stringArg("userId")
         if (userId.isBlank()) {
-            _state.update { it.copy(loading = false, editing = false) }
+            _state.update { it.copy(loading = false, editing = false, churchDepartments = churchDepts) }
             return
         }
         val user = userRepository.getUser(userId)
@@ -269,6 +283,8 @@ class UserFormViewModel @Inject constructor(
                 status = user.status,
                 originalStatus = user.status,
                 permissions = if (user.role == UserRole.ADMIN_GENERAL) ALL_PERMISSIONS else user.permissions,
+                churchDepartments = churchDepts,
+                departmentAssignments = user.departmentAssignments.associate { a -> a.departmentId to a.role },
                 isSelf = user.id == session.userId
             )
         }
@@ -291,6 +307,17 @@ class UserFormViewModel @Inject constructor(
     }
 
     fun onStatus(status: AccountStatus) = _state.update { it.copy(status = status, actionError = null) }
+
+    fun toggleDepartment(departmentId: String, checked: Boolean) = _state.update { s ->
+        val defaultMemberRole = if (s.role == UserRole.SECRETARIO) MemberRole.SECRETARIO else MemberRole.TESORERO
+        val next = if (checked) s.departmentAssignments + (departmentId to defaultMemberRole)
+        else s.departmentAssignments - departmentId
+        s.copy(departmentAssignments = next, actionError = null)
+    }
+
+    fun onDepartmentRole(departmentId: String, memberRole: MemberRole) = _state.update { s ->
+        s.copy(departmentAssignments = s.departmentAssignments + (departmentId to memberRole), actionError = null)
+    }
 
     fun togglePermission(code: PermissionCode) = _state.update { s ->
         val next = if (code in s.permissions) s.permissions - code else s.permissions + code
@@ -326,10 +353,13 @@ class UserFormViewModel @Inject constructor(
                 username = s.username,
                 position = s.position,
                 role = s.role,
-                password = if (s.editing) s.password else s.password,
+                password = s.password,
                 pin = s.pin.trim().takeIf { it.isNotBlank() && !s.removePin },
                 status = s.status,
-                permissions = permissions
+                permissions = permissions,
+                departmentAssignments = if (s.role == UserRole.ADMIN_GENERAL) null else s.departmentAssignments.map { (deptId, role) ->
+                    DepartmentAssignmentDraft(deptId, role)
+                }
             )
             val result = if (s.editing) {
                 updateUserUseCase(s.userId, draft, removePin = s.removePin)
@@ -431,9 +461,43 @@ fun UserFormScreen(
             InfoBanner("Está editando su propia cuenta: no puede cambiar su rol ni desactivarla para evitar que pierda el acceso de administración.")
         }
 
+        SectionTitle("Departamentos asignados")
+        if (state.role == UserRole.ADMIN_GENERAL) {
+            InfoBanner("El administrador general tiene acceso a todos los departamentos de la iglesia.")
+        } else if (state.churchDepartments.isEmpty()) {
+            InfoBanner("No hay departamentos activos creados aún. Cree departamentos primero para asignarlos.")
+        } else {
+            InfoBanner("Puede asignar a esta persona a varios departamentos y elegir si será secretario/a o tesorero/a en cada uno.")
+            AppCard {
+                state.churchDepartments.forEach { dept ->
+                    val assignedRole = state.departmentAssignments[dept.id]
+                    val checked = assignedRole != null
+                    CheckRow(
+                        checked = checked,
+                        onCheckedChange = { viewModel.toggleDepartment(dept.id, it) },
+                        title = dept.name,
+                        subtitle = if (checked) "Cargo en este departamento: ${assignedRole!!.label}" else "Sin acceso a este departamento",
+                        enabled = !state.saving
+                    )
+                    if (checked) {
+                        AppDropdown(
+                            label = "Cargo en ${dept.name}",
+                            selected = assignedRole!!,
+                            options = listOf(
+                                DropdownOption(MemberRole.TESORERO, MemberRole.TESORERO.label),
+                                DropdownOption(MemberRole.SECRETARIO, MemberRole.SECRETARIO.label)
+                            ),
+                            onSelect = { viewModel.onDepartmentRole(dept.id, it) },
+                            enabled = !state.saving
+                        )
+                    }
+                }
+            }
+        }
+
         SectionTitle("Permisos")
         InfoBanner(
-            "Los permisos se aplican en la lógica de la aplicación (no solo en la interfaz). El acceso a departamentos se asigna vinculando al usuario como secretario/a o tesorero/a de cada departamento."
+            "Los permisos se aplican en la lógica de la aplicación (no solo en la interfaz). Cuando el usuario ingresa a un departamento con un cargo distinto al principal, se aplican los permisos propios de ese cargo."
         )
         if (state.role == UserRole.ADMIN_GENERAL) {
             InfoBanner(

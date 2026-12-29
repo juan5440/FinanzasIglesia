@@ -241,7 +241,12 @@ fun DepartmentsScreen(
                     state.description, viewModel::onDescription, "Descripción (opcional)",
                     singleLine = false, minLines = 2
                 )
-                val options = listOf(DropdownOption("", "Sin asignar")) + state.users.map { u ->
+                val activeUsers = state.users.filter {
+                    it.status == com.finanzasiglesia.domain.model.AccountStatus.ACTIVO ||
+                        it.id == state.secretaryUserId ||
+                        it.id == state.treasurerUserId
+                }
+                val options = listOf(DropdownOption("", "Sin asignar")) + activeUsers.map { u ->
                     DropdownOption(u.id, "${u.fullName} · ${u.role.label}")
                 }
                 AppDropdown(
@@ -263,7 +268,7 @@ fun DepartmentsScreen(
                     subtitle = "Un departamento inactivo no permite nuevos movimientos ni fondos; conserva su historial."
                 )
                 Text(
-                    "Los usuarios se crean en Usuarios y permisos y quedan vinculados a este departamento como secretario/a o tesorero/a (acceso a la información del departamento).",
+                    "Una misma persona puede ser secretario/a o tesorero/a en varios departamentos. Cada departamento mantiene sus cuentas y fondos separados.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted
                 )

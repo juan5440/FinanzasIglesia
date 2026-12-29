@@ -47,16 +47,18 @@ class SessionRepositoryImpl @Inject constructor(
                         combine(
                             churchDao.observeById(user.churchId),
                             permissionDao.observeCodesForUser(userId),
-                            memberDao.observeDepartmentIdsByUser(userId),
-                            departmentDao.observeByChurch(user.churchId)
-                        ) { church, codes, memberDeptIds, departments ->
+                            memberDao.observeByUser(userId),
+                            departmentDao.observeByChurch(user.churchId),
+                            prefs.activeDepartmentIdFlow
+                        ) { church, codes, memberships, departments, activeDeptId ->
                             if (church == null || church.status != ChurchStatus.ACTIVA.name) null
                             else builder.assembleSession(
                                 user = user,
                                 church = church,
                                 permissionCodes = codes,
-                                memberDeptIds = memberDeptIds,
-                                allDeptIds = departments.map { it.department.id }
+                                memberships = memberships,
+                                departments = departments,
+                                preferredActiveDepartmentId = activeDeptId
                             )
                         }
                     }
@@ -67,12 +69,14 @@ class SessionRepositoryImpl @Inject constructor(
 
     override suspend fun currentSession(): UserSession? {
         val userId = prefs.getSessionUserId() ?: return null
-        return builder.buildSession(userId)
+        val activeDeptId = prefs.getActiveDepartmentId()
+        return builder.buildSession(userId, activeDeptId)
     }
 
     override suspend fun currentContext(): UserContext? {
         val userId = prefs.getSessionUserId() ?: return null
-        return builder.buildContext(userId)
+        val activeDeptId = prefs.getActiveDepartmentId()
+        return builder.buildContext(userId, activeDeptId)
     }
 
     override suspend fun requireSession(): UserSession =
@@ -83,6 +87,18 @@ class SessionRepositoryImpl @Inject constructor(
 
     override suspend fun start(userId: String) {
         prefs.setSession(userId, System.currentTimeMillis())
+    }
+
+    override suspend fun selectDepartment(departmentId: String) {
+        val current = requireSession()
+        if (departmentId !in current.accessibleDepartmentIds) {
+            throw AppException("No tiene acceso al departamento seleccionado.")
+        }
+        prefs.setActiveDepartmentId(departmentId)
+    }
+
+    override suspend fun clearActiveDepartment() {
+        prefs.setActiveDepartmentId(null)
     }
 
     override suspend fun clear() {

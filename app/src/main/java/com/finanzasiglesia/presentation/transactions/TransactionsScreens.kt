@@ -2,6 +2,7 @@ package com.finanzasiglesia.presentation.transactions
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,14 +15,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,11 +71,9 @@ import com.finanzasiglesia.domain.security.ReceiptStorage
 import com.finanzasiglesia.domain.usecase.ReverseTransactionUseCase
 import com.finanzasiglesia.util.userMessage
 import com.finanzasiglesia.presentation.components.AppCard
-import com.finanzasiglesia.presentation.components.AppDropdown
 import com.finanzasiglesia.presentation.components.AppPage
 import com.finanzasiglesia.presentation.components.AppTextField
 import com.finanzasiglesia.presentation.components.DividerSpaced
-import com.finanzasiglesia.presentation.components.DropdownOption
 import com.finanzasiglesia.presentation.components.EmptyState
 import com.finanzasiglesia.presentation.components.ErrorBanner
 import com.finanzasiglesia.presentation.components.InfoBanner
@@ -76,7 +85,10 @@ import com.finanzasiglesia.presentation.components.SecondaryButton
 import com.finanzasiglesia.presentation.components.StatusBadge
 import com.finanzasiglesia.presentation.components.TabScaffold
 import com.finanzasiglesia.presentation.components.TransactionRow
+import com.finanzasiglesia.presentation.components.uiLabel
 import com.finanzasiglesia.presentation.navigation.stringArg
+import com.finanzasiglesia.presentation.theme.Gold
+import com.finanzasiglesia.presentation.theme.GoldLight
 import com.finanzasiglesia.presentation.theme.Green
 import com.finanzasiglesia.presentation.theme.Muted
 import com.finanzasiglesia.presentation.theme.Navy
@@ -106,13 +118,14 @@ data class TxFilters(
     val query: String = "",
     val type: TransactionType? = null,
     val status: TransactionStatus? = null,
-    val departmentId: String? = null
+    val categoryName: String? = null
 )
 
 data class TransactionsUiState(
     val loading: Boolean = true,
     val session: UserSession? = null,
     val departments: List<Department> = emptyList(),
+    val categoryNames: List<String> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
     val totalCount: Int = 0,
     val filters: TxFilters = TxFilters()
@@ -142,19 +155,25 @@ class TransactionsViewModel @Inject constructor(
     val state: StateFlow<TransactionsUiState> = combine(scopeData, filters) { data, f ->
         if (data == null) return@combine TransactionsUiState(loading = false)
         val (s, departments, transactions) = data
-        val ids = s.accessibleDepartmentIds
+        val ids = s.scopedDepartmentIds
         val accessibleDepts = departments.filter { it.id in ids }
         val accessibleTx = transactions.filter { it.departmentId in ids }
+        val categoryNames = accessibleTx.mapNotNull { it.categoryName }.distinct().sorted()
         val q = f.query.trim().lowercase()
         val filtered = accessibleTx.filter { tx ->
-            (f.type == null || tx.type == f.type) &&
+            val typeOk = when (f.type) {
+                null -> true
+                TransactionType.INGRESO -> tx.type.isIncome
+                TransactionType.EGRESO -> tx.type.isExpense
+                else -> tx.type == f.type
+            }
+            typeOk &&
                 (f.status == null || tx.status == f.status) &&
-                (f.departmentId == null || tx.departmentId == f.departmentId) &&
+                (f.categoryName == null || tx.categoryName == f.categoryName) &&
                 (q.isEmpty() ||
                     tx.description.lowercase().contains(q) ||
                     tx.movementNumber.lowercase().contains(q) ||
                     tx.fundName.lowercase().contains(q) ||
-                    tx.departmentName.lowercase().contains(q) ||
                     tx.responsibleName.lowercase().contains(q) ||
                     (tx.categoryName?.lowercase()?.contains(q) == true) ||
                     (tx.beneficiary?.lowercase()?.contains(q) == true) ||
@@ -164,6 +183,7 @@ class TransactionsViewModel @Inject constructor(
             loading = false,
             session = s,
             departments = accessibleDepts,
+            categoryNames = categoryNames,
             transactions = filtered,
             totalCount = accessibleTx.size,
             filters = f
@@ -173,7 +193,7 @@ class TransactionsViewModel @Inject constructor(
     fun onQuery(v: String) = filters.update { it.copy(query = v) }
     fun onType(v: TransactionType?) = filters.update { it.copy(type = v) }
     fun onStatus(v: TransactionStatus?) = filters.update { it.copy(status = v) }
-    fun onDepartment(v: String?) = filters.update { it.copy(departmentId = v) }
+    fun onCategory(v: String?) = filters.update { it.copy(categoryName = v) }
     fun clearFilters() { filters.value = TxFilters() }
 }
 
@@ -187,76 +207,144 @@ fun TransactionsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val session = state.session
     val f = state.filters
+    var categoryMenuOpen by remember { mutableStateOf(false) }
+    var statusMenuOpen by remember { mutableStateOf(false) }
+    val hasFilters = f.query.isNotBlank() || f.type != null || f.status != null || f.categoryName != null
+    val visibleIncome = state.transactions
+        .filter { it.status == TransactionStatus.CONFIRMADO && it.type.isIncome }
+        .sumOf { it.amountCents }
+    val visibleExpense = state.transactions
+        .filter { it.status == TransactionStatus.CONFIRMADO && it.type == TransactionType.EGRESO }
+        .sumOf { it.amountCents }
 
     TabScaffold(
         selected = MainTab.MOVIMIENTOS,
         onSelect = { onSelectTab(it.route) },
         title = "Movimientos",
-        subtitle = if (state.loading) null else "${state.transactions.size} de ${state.totalCount} movimientos",
+        subtitle = if (state.loading) null else {
+            val deptPrefix = session?.activeDepartmentName?.let { "$it · " }.orEmpty()
+            "$deptPrefix${state.transactions.size} de ${state.totalCount}"
+        },
         scrollable = false
     ) {
+        // Búsqueda compacta y siempre visible: nunca ocupa la pantalla ni oculta la lista.
+        OutlinedTextField(
+            value = f.query,
+            onValueChange = viewModel::onQuery,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Buscar por descripción, categoría o fondo...", style = MaterialTheme.typography.bodySmall) },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp)) },
+            trailingIcon = {
+                if (f.query.isNotEmpty()) {
+                    IconButton(onClick = { viewModel.onQuery("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted, modifier = Modifier.size(18.dp))
+                    }
+                }
+            },
+            shape = RoundedCornerShape(12.dp)
+        )
+
+        // Filtros en una sola fila desplazable; los menús se anclan al chip y no tapan la lista.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val chipColors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = GoldLight,
+                selectedLabelColor = Navy
+            )
+            FilterChip(
+                selected = f.type == null,
+                onClick = { viewModel.onType(null) },
+                label = { Text("Todos", style = MaterialTheme.typography.bodySmall) },
+                colors = chipColors
+            )
+            FilterChip(
+                selected = f.type == TransactionType.INGRESO,
+                onClick = { viewModel.onType(if (f.type == TransactionType.INGRESO) null else TransactionType.INGRESO) },
+                label = { Text("Entradas", style = MaterialTheme.typography.bodySmall) },
+                colors = chipColors
+            )
+            FilterChip(
+                selected = f.type == TransactionType.EGRESO,
+                onClick = { viewModel.onType(if (f.type == TransactionType.EGRESO) null else TransactionType.EGRESO) },
+                label = { Text("Salidas", style = MaterialTheme.typography.bodySmall) },
+                colors = chipColors
+            )
+            Box {
+                FilterChip(
+                    selected = f.categoryName != null,
+                    onClick = { categoryMenuOpen = true },
+                    label = { Text(f.categoryName ?: "Categoría ▾", style = MaterialTheme.typography.bodySmall, maxLines = 1) },
+                    colors = chipColors
+                )
+                DropdownMenu(expanded = categoryMenuOpen, onDismissRequest = { categoryMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Todas las categorías") },
+                        onClick = { viewModel.onCategory(null); categoryMenuOpen = false }
+                    )
+                    state.categoryNames.forEach { name ->
+                        DropdownMenuItem(
+                            text = { Text(name) },
+                            onClick = { viewModel.onCategory(if (f.categoryName == name) null else name); categoryMenuOpen = false }
+                        )
+                    }
+                }
+            }
+            Box {
+                FilterChip(
+                    selected = f.status != null,
+                    onClick = { statusMenuOpen = true },
+                    label = { Text(f.status?.label ?: "Estado ▾", style = MaterialTheme.typography.bodySmall) },
+                    colors = chipColors
+                )
+                DropdownMenu(expanded = statusMenuOpen, onDismissRequest = { statusMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Todos los estados") },
+                        onClick = { viewModel.onStatus(null); statusMenuOpen = false }
+                    )
+                    TransactionStatus.entries.forEach { status ->
+                        DropdownMenuItem(
+                            text = { Text(status.label) },
+                            onClick = { viewModel.onStatus(if (f.status == status) null else status); statusMenuOpen = false }
+                        )
+                    }
+                }
+            }
+            if (hasFilters) {
+                TextButton(onClick = viewModel::clearFilters) {
+                    Text("Limpiar", style = MaterialTheme.typography.bodySmall, color = Navy)
+                }
+            }
+        }
+
         if (session != null) {
             val canIncome = session.can(PermissionCode.REGISTRAR_INGRESOS)
             val canExpense = session.can(PermissionCode.REGISTRAR_EGRESOS)
-            val canTransfer = session.can(PermissionCode.ADMINISTRAR_FONDOS)
-            if (canIncome || canExpense || canTransfer) {
+            if (canIncome || canExpense) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (canIncome) {
-                        SecondaryButton("Nuevo ingreso", { onNew("INGRESO") }, Modifier.weight(1f), icon = Icons.Filled.Add)
+                        SecondaryButton("+ Entrada", { onNew("INGRESO") }, Modifier.weight(1f), icon = Icons.Filled.Add)
                     }
                     if (canExpense) {
-                        SecondaryButton("Nuevo egreso", { onNew("EGRESO") }, Modifier.weight(1f), icon = Icons.Filled.Add)
-                    }
-                    if (canTransfer) {
-                        SecondaryButton("Transferir", { onNew("TRANSFERENCIA") }, Modifier.weight(1f))
+                        SecondaryButton("− Salida", { onNew("EGRESO") }, Modifier.weight(1f), icon = Icons.Filled.Remove)
                     }
                 }
             }
         }
 
-        AppTextField(
-            value = f.query,
-            onValueChange = viewModel::onQuery,
-            label = "Buscar por descripción, número, fondo, responsable o comprobante",
-            singleLine = true
-        )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppDropdown(
-                label = "Tipo",
-                selected = f.type,
-                options = listOf(DropdownOption<TransactionType?>(null, "Todos")) +
-                    listOf(
-                        DropdownOption<TransactionType?>(TransactionType.INGRESO, "Ingreso"),
-                        DropdownOption<TransactionType?>(TransactionType.EGRESO, "Egreso"),
-                        DropdownOption<TransactionType?>(TransactionType.TRANSFERENCIA_SALIDA, "Transferencia enviada"),
-                        DropdownOption<TransactionType?>(TransactionType.TRANSFERENCIA_ENTRADA, "Transferencia recibida")
-                    ),
-                onSelect = viewModel::onType,
-                modifier = Modifier.weight(1f)
+        if (!state.loading && state.transactions.isNotEmpty()) {
+            Text(
+                "Entradas ${Money.format(visibleIncome)}  ·  Salidas ${Money.format(visibleExpense)}" +
+                    if (hasFilters) "  (según filtros)" else "  (confirmados)",
+                style = MaterialTheme.typography.labelSmall,
+                color = Muted
             )
-            AppDropdown(
-                label = "Estado",
-                selected = f.status,
-                options = listOf(DropdownOption<TransactionStatus?>(null, "Todos")) +
-                    TransactionStatus.entries.map { DropdownOption<TransactionStatus?>(it, it.label) },
-                onSelect = viewModel::onStatus,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (state.departments.size > 1) {
-            AppDropdown(
-                label = "Departamento",
-                selected = f.departmentId,
-                options = listOf(DropdownOption<String?>(null, "Todos los departamentos")) +
-                    state.departments.map { DropdownOption<String?>(it.id, it.name) },
-                onSelect = viewModel::onDepartment
-            )
-        }
-        val hasActiveFilters = f.query.isNotBlank() || f.type != null || f.status != null || f.departmentId != null
-        if (hasActiveFilters) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = viewModel::clearFilters) { Text("Limpiar filtros", color = Navy) }
-            }
         }
 
         when {
@@ -265,24 +353,27 @@ fun TransactionsScreen(
                 EmptyState(
                     title = "Todavía no hay movimientos",
                     message = if (session?.can(PermissionCode.REGISTRAR_INGRESOS) == true || session?.can(PermissionCode.REGISTRAR_EGRESOS) == true)
-                        "Registre el primer ingreso o egreso. Solo se muestran los departamentos a los que tiene acceso."
-                    else "Aún no se han registrado movimientos en sus departamentos. Solicite al tesorero o administrador registrar la información.",
+                        "Registre la primera entrada o salida de este departamento."
+                    else "Aún no se han registrado movimientos en este departamento.",
                     icon = Icons.AutoMirrored.Filled.ReceiptLong
                 )
             }
             state.transactions.isEmpty() -> AppCard {
                 EmptyState(
                     title = "Sin resultados",
-                    message = "Ningún movimiento coincide con los filtros aplicados. Pruebe limpiar los filtros o cambiar la búsqueda.",
+                    message = "Ningún movimiento coincide con los filtros actuales.",
                     icon = Icons.AutoMirrored.Filled.ReceiptLong
                 )
+                TextButton(onClick = viewModel::clearFilters, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("Limpiar filtros", color = Navy)
+                }
             }
             else -> LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(state.transactions, key = { it.id }) { tx ->
-                    TransactionRow(tx = tx, onClick = { onOpenTx(tx.id) })
+                    TransactionRow(tx = tx, showDepartment = false, onClick = { onOpenTx(tx.id) })
                 }
                 item { Spacer(Modifier.height(8.dp)) }
             }
@@ -387,7 +478,7 @@ fun TransactionDetailScreen(
                 // Encabezado
                 AppCard {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(tx.type.label, style = MaterialTheme.typography.titleMedium, color = Navy, modifier = Modifier.weight(1f))
+                        Text(tx.type.uiLabel(), style = MaterialTheme.typography.titleMedium, color = Navy, modifier = Modifier.weight(1f))
                         StatusBadge(tx.status)
                     }
                     Text(

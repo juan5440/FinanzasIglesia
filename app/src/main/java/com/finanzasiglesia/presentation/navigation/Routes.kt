@@ -5,8 +5,9 @@ import androidx.lifecycle.SavedStateHandle
 object Routes {
     const val SPLASH = "splash"
     const val WELCOME = "welcome"
-    const val SETUP = "setup"
+    const val REGISTER = "register"
     const val LOGIN = "login"
+    const val SELECT_DEPARTMENT = "select_department"
 
     const val INICIO = "inicio"
     const val MOVIMIENTOS = "movimientos"
@@ -17,7 +18,6 @@ object Routes {
     const val TX_DETAIL = "tx_detail/{id}"
     const val TX_FORM = "tx_form?type={type}&originalId={originalId}&deptId={deptId}"
     const val FUND_FORM = "fund_form?fundId={fundId}&deptId={deptId}"
-    const val TRANSFER = "transfer"
 
     const val DEPARTMENTS = "departments"
     const val USERS = "users"

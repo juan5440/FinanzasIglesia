@@ -377,8 +377,11 @@ fun ProfileScreen(
         SectionTitle("Sesión")
         AppCard {
             LabelValue("Iglesia", session.churchName)
-            LabelValue("Rol", session.role.label)
-            LabelValue("Departamentos accesibles", session.accessibleDepartmentIds.size.toString())
+            LabelValue("Cargo principal", session.role.label)
+            session.activeDepartmentName?.let {
+                LabelValue("Departamento activo", "$it (${session.effectiveRole.label})")
+            }
+            LabelValue("Departamentos accesibles", session.accessibleDepartments.size.toString())
             Text(
                 "Por seguridad, la sesión se bloquea automáticamente tras 10 minutos en segundo plano. Al cerrar sesión se requiere nuevamente contraseña o PIN.",
                 style = MaterialTheme.typography.bodySmall,

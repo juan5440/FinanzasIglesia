@@ -51,6 +51,7 @@ import com.finanzasiglesia.domain.repository.DepartmentRepository
 import com.finanzasiglesia.domain.repository.FundRepository
 import com.finanzasiglesia.domain.repository.SessionRepository
 import com.finanzasiglesia.domain.repository.TransactionRepository
+import com.finanzasiglesia.domain.usecase.SwitchDepartmentUseCase
 import com.finanzasiglesia.presentation.components.AppCard
 import com.finanzasiglesia.presentation.components.EmptyState
 import com.finanzasiglesia.presentation.components.MainTab
@@ -73,6 +74,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class DashboardUiState(
@@ -92,8 +94,13 @@ class DashboardViewModel @Inject constructor(
     sessionRepository: SessionRepository,
     departmentRepository: DepartmentRepository,
     fundRepository: FundRepository,
-    transactionRepository: TransactionRepository
+    transactionRepository: TransactionRepository,
+    private val switchDepartmentUseCase: SwitchDepartmentUseCase
 ) : ViewModel() {
+
+    fun switchDepartment() {
+        viewModelScope.launch { switchDepartmentUseCase() }
+    }
 
     val state: StateFlow<DashboardUiState> = sessionRepository.session
         .flatMapLatest { s ->
@@ -105,7 +112,7 @@ class DashboardViewModel @Inject constructor(
                     fundRepository.observeFunds(s.churchId),
                     transactionRepository.observeTransactions(s.churchId)
                 ) { departments, funds, transactions ->
-                    val ids = s.accessibleDepartmentIds
+                    val ids = s.scopedDepartmentIds
                     val activeDeptIds = departments
                         .filter { it.id in ids && it.status == DepartmentStatus.ACTIVO }
                         .map { it.id }
@@ -149,7 +156,10 @@ fun DashboardScreen(
         selected = MainTab.INICIO,
         onSelect = { onNavigateTab(it.route) },
         title = "Inicio",
-        subtitle = session?.let { "${it.churchName} · ${it.role.label}" },
+        subtitle = session?.let {
+            val dept = it.activeDepartmentName?.let { name -> " · $name" }.orEmpty()
+            "${it.churchName}$dept"
+        },
         scrollable = true
     ) {
         // Cabecera de bienvenida
@@ -176,16 +186,35 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            "${session?.role?.label ?: ""}${if (!session?.position.isNullOrBlank()) " · ${session!!.position}" else ""}",
+                            buildString {
+                                append(session?.effectiveRole?.label ?: "")
+                                session?.activeDepartmentName?.let { append(" · $it") }
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = Color.White.copy(alpha = 0.85f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (session != null && session.accessibleDepartments.size > 1) {
+                        Surface(
+                            onClick = viewModel::switchDepartment,
+                            color = Gold,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = Navy, modifier = Modifier.size(16.dp))
+                                Text("Cambiar", style = MaterialTheme.typography.labelMedium, color = Navy, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
                 Text(
-                    "Saldo total disponible",
+                    session?.activeDepartmentName?.let { "Saldo disponible · $it" } ?: "Saldo total disponible",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.75f)
                 )
@@ -195,7 +224,7 @@ fun DashboardScreen(
                     color = Color.White
                 )
                 Text(
-                    "Suma de los saldos actuales de los fondos activos a los que tiene acceso. Se calcula con saldos iniciales y movimientos confirmados.",
+                    "Los fondos y movimientos mostrados pertenecen exclusivamente a este departamento.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.7f)
                 )
@@ -207,7 +236,7 @@ fun DashboardScreen(
             AppCard(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = Green, modifier = Modifier.size(18.dp))
-                    Text("Ingresos", style = MaterialTheme.typography.labelMedium, color = Muted)
+                    Text("Entradas", style = MaterialTheme.typography.labelMedium, color = Muted)
                 }
                 Text(
                     Money.format(state.monthIncomeCents),
@@ -220,7 +249,7 @@ fun DashboardScreen(
             AppCard(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.AutoMirrored.Filled.TrendingDown, contentDescription = null, tint = Red, modifier = Modifier.size(18.dp))
-                    Text("Egresos", style = MaterialTheme.typography.labelMedium, color = Muted)
+                    Text("Salidas", style = MaterialTheme.typography.labelMedium, color = Muted)
                 }
                 Text(
                     Money.format(state.monthExpenseCents),
@@ -228,7 +257,7 @@ fun DashboardScreen(
                     color = Red,
                     fontWeight = FontWeight.Bold
                 )
-                Text("Sin transferencias", style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(state.monthLabel, style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -239,7 +268,7 @@ fun DashboardScreen(
                 if (session.can(PermissionCode.REGISTRAR_INGRESOS)) {
                     QuickAction(
                         icon = Icons.Filled.Add,
-                        label = "Ingreso",
+                        label = "Registrar entrada",
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenRoute(Routes.txForm("INGRESO")) }
                     )
@@ -247,17 +276,9 @@ fun DashboardScreen(
                 if (session.can(PermissionCode.REGISTRAR_EGRESOS)) {
                     QuickAction(
                         icon = Icons.AutoMirrored.Filled.TrendingDown,
-                        label = "Egreso",
+                        label = "Registrar salida",
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenRoute(Routes.txForm("EGRESO")) }
-                    )
-                }
-                if (session.can(PermissionCode.ADMINISTRAR_FONDOS)) {
-                    QuickAction(
-                        icon = Icons.Filled.SwapHoriz,
-                        label = "Transferir",
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenRoute(Routes.TRANSFER) }
                     )
                 }
             }
@@ -332,13 +353,13 @@ fun DashboardScreen(
             AppCard {
                 EmptyState(
                     title = "Aún no hay movimientos",
-                    message = "Los ingresos, egresos y transferencias que registre aparecerán aquí, ordenados por fecha de registro.",
+                    message = "Las entradas y salidas que registre aparecerán aquí, ordenadas por fecha de registro.",
                     icon = Icons.AutoMirrored.Filled.ReceiptLong
                 )
             }
         } else {
             state.recent.forEach { tx ->
-                TransactionRow(tx = tx, onClick = { onOpenTx(tx.id) })
+                TransactionRow(tx = tx, showDepartment = false, onClick = { onOpenTx(tx.id) })
             }
         }
         Spacer(Modifier.height(8.dp))
