@@ -22,7 +22,7 @@ class CsvReportExporterTest {
         val report = ReportFixtures.report(ReportScope.DEPARTAMENTO, departmentId = "d1")
         val csv = decode(CsvReportExporter.export(report))
 
-        assertTrue(csv.startsWith("FINANZAS IGLESIA - REPORTE FINANCIERO\r\n"))
+        assertTrue(csv.startsWith("RAVAD - REPORTE FINANCIERO\r\n"))
         assertTrue(csv.contains("Iglesia;Iglesia Central\r\n"))
         assertTrue(csv.contains("Reporte;Reporte por departamento\r\n"))
         assertTrue(csv.contains("Alcance;Jóvenes\r\n"))

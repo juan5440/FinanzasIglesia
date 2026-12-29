@@ -63,7 +63,7 @@ class CredentialPolicyTest {
         val secretario = defaultPermissionsFor(UserRole.SECRETARIO)
         assertTrue(PermissionCode.REGISTRAR_INGRESOS in secretario)
         assertTrue(PermissionCode.REVISAR_OPERACIONES in secretario)
-        assertFalse(PermissionCode.REGISTRAR_EGRESOS in secretario)
+        assertTrue(PermissionCode.REGISTRAR_EGRESOS in secretario)
         assertFalse(PermissionCode.ADMINISTRAR_FONDOS in secretario)
         assertFalse(PermissionCode.ADMINISTRAR_RESPALDOS in secretario)
     }

@@ -99,7 +99,7 @@ object PdfReportExporter {
             val c = p.canvas
             c.drawRect(0f, 0f, PAGE_W.toFloat(), 22f, fillPaint(NAVY))
             c.drawRect(0f, 22f, PAGE_W.toFloat(), 24.5f, fillPaint(GOLD))
-            c.drawText("FINANZAS IGLESIA", MARGIN, 15f, textPaint(WHITE, 9f, bold = true))
+            c.drawText("RAVAD", MARGIN, 15f, textPaint(WHITE, 9f, bold = true))
             val right = "Control financiero interno · Documento generado localmente"
             val rp = textPaint(WHITE, 7f)
             c.drawText(right, PAGE_W - MARGIN - rp.measureText(right), 14.5f, rp)
@@ -110,7 +110,7 @@ object PdfReportExporter {
             val p = page ?: return
             val c = canvas ?: return
             c.drawLine(MARGIN, PAGE_H - 22f, PAGE_W - MARGIN, PAGE_H - 22f, strokePaint)
-            val left = "FINANZAS IGLESIA · ${report.church.name} · Documento de control interno (no sustituye la contabilidad formal)"
+            val left = "RAVAD · ${report.church.name} · Documento de control interno (no sustituye la contabilidad formal)"
             c.drawText(fit(left, textPaint(MUTED, 6.5f), contentW - 80f), MARGIN, PAGE_H - 11f, textPaint(MUTED, 6.5f))
             val pageText = "Página $pageNumber"
             val pp = textPaint(MUTED, 6.5f)
@@ -372,7 +372,7 @@ object PdfReportExporter {
             }
             ensure(10f)
             val ts = textPaint(MUTED, 6.2f)
-            val stamp = "Documento generado por FINANZAS IGLESIA v${report.let { runCatching { com.finanzasiglesia.BuildConfig.VERSION_NAME }.getOrDefault("1.0.0") }} · ${DateUtils.formatDateTime(report.generatedAt)}"
+            val stamp = "Documento generado por RAVAD v${report.let { runCatching { com.finanzasiglesia.BuildConfig.VERSION_NAME }.getOrDefault("1.0.0") }} · ${DateUtils.formatDateTime(report.generatedAt)}"
             canvas?.drawText(fit(stamp, ts, contentW), MARGIN, y + 7f, ts)
             y += 10f
         }

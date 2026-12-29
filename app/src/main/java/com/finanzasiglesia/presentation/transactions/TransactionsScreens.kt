@@ -207,6 +207,7 @@ fun TransactionsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val session = state.session
     val f = state.filters
+    var searchExpanded by remember { mutableStateOf(false) }
     var categoryMenuOpen by remember { mutableStateOf(false) }
     var statusMenuOpen by remember { mutableStateOf(false) }
     val hasFilters = f.query.isNotBlank() || f.type != null || f.status != null || f.categoryName != null
@@ -225,114 +226,116 @@ fun TransactionsScreen(
             val deptPrefix = session?.activeDepartmentName?.let { "$it · " }.orEmpty()
             "$deptPrefix${state.transactions.size} de ${state.totalCount}"
         },
+        actions = {
+            IconButton(onClick = {
+                if (searchExpanded && !hasFilters) {
+                    searchExpanded = false
+                } else {
+                    searchExpanded = !searchExpanded
+                }
+            }) {
+                Icon(
+                    imageVector = if (searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = if (searchExpanded) "Cerrar búsqueda y filtros" else "Buscar y filtrar movimientos",
+                    tint = if (hasFilters) Gold else androidx.compose.ui.graphics.Color.White
+                )
+            }
+        },
         scrollable = false
     ) {
-        // Búsqueda compacta y siempre visible: nunca ocupa la pantalla ni oculta la lista.
-        OutlinedTextField(
-            value = f.query,
-            onValueChange = viewModel::onQuery,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Buscar por descripción, categoría o fondo...", style = MaterialTheme.typography.bodySmall) },
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodySmall,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp)) },
-            trailingIcon = {
-                if (f.query.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.onQuery("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted, modifier = Modifier.size(18.dp))
+        // El buscador y los filtros solo aparecen al tocar el botón de búsqueda;
+        // la lista de movimientos ocupa el resto de la pantalla y nunca queda tapada.
+        if (searchExpanded) {
+            OutlinedTextField(
+                value = f.query,
+                onValueChange = viewModel::onQuery,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Buscar descripción, categoría o fondo", style = MaterialTheme.typography.bodySmall) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (f.query.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.onQuery("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted, modifier = Modifier.size(18.dp))
+                        }
                     }
-                }
-            },
-            shape = RoundedCornerShape(12.dp)
-        )
+                },
+                shape = RoundedCornerShape(12.dp)
+            )
 
-        // Filtros en una sola fila desplazable; los menús se anclan al chip y no tapan la lista.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val chipColors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = GoldLight,
-                selectedLabelColor = Navy
-            )
-            FilterChip(
-                selected = f.type == null,
-                onClick = { viewModel.onType(null) },
-                label = { Text("Todos", style = MaterialTheme.typography.bodySmall) },
-                colors = chipColors
-            )
-            FilterChip(
-                selected = f.type == TransactionType.INGRESO,
-                onClick = { viewModel.onType(if (f.type == TransactionType.INGRESO) null else TransactionType.INGRESO) },
-                label = { Text("Entradas", style = MaterialTheme.typography.bodySmall) },
-                colors = chipColors
-            )
-            FilterChip(
-                selected = f.type == TransactionType.EGRESO,
-                onClick = { viewModel.onType(if (f.type == TransactionType.EGRESO) null else TransactionType.EGRESO) },
-                label = { Text("Salidas", style = MaterialTheme.typography.bodySmall) },
-                colors = chipColors
-            )
-            Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = GoldLight,
+                    selectedLabelColor = Navy
+                )
                 FilterChip(
-                    selected = f.categoryName != null,
-                    onClick = { categoryMenuOpen = true },
-                    label = { Text(f.categoryName ?: "Categoría ▾", style = MaterialTheme.typography.bodySmall, maxLines = 1) },
+                    selected = f.type == null,
+                    onClick = { viewModel.onType(null) },
+                    label = { Text("Todos", style = MaterialTheme.typography.bodySmall) },
                     colors = chipColors
                 )
-                DropdownMenu(expanded = categoryMenuOpen, onDismissRequest = { categoryMenuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Todas las categorías") },
-                        onClick = { viewModel.onCategory(null); categoryMenuOpen = false }
-                    )
-                    state.categoryNames.forEach { name ->
-                        DropdownMenuItem(
-                            text = { Text(name) },
-                            onClick = { viewModel.onCategory(if (f.categoryName == name) null else name); categoryMenuOpen = false }
-                        )
-                    }
-                }
-            }
-            Box {
                 FilterChip(
-                    selected = f.status != null,
-                    onClick = { statusMenuOpen = true },
-                    label = { Text(f.status?.label ?: "Estado ▾", style = MaterialTheme.typography.bodySmall) },
+                    selected = f.type == TransactionType.INGRESO,
+                    onClick = { viewModel.onType(if (f.type == TransactionType.INGRESO) null else TransactionType.INGRESO) },
+                    label = { Text("Entradas", style = MaterialTheme.typography.bodySmall) },
                     colors = chipColors
                 )
-                DropdownMenu(expanded = statusMenuOpen, onDismissRequest = { statusMenuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Todos los estados") },
-                        onClick = { viewModel.onStatus(null); statusMenuOpen = false }
+                FilterChip(
+                    selected = f.type == TransactionType.EGRESO,
+                    onClick = { viewModel.onType(if (f.type == TransactionType.EGRESO) null else TransactionType.EGRESO) },
+                    label = { Text("Salidas", style = MaterialTheme.typography.bodySmall) },
+                    colors = chipColors
+                )
+                Box {
+                    FilterChip(
+                        selected = f.categoryName != null,
+                        onClick = { categoryMenuOpen = true },
+                        label = { Text(f.categoryName ?: "Categoría ▾", style = MaterialTheme.typography.bodySmall, maxLines = 1) },
+                        colors = chipColors
                     )
-                    TransactionStatus.entries.forEach { status ->
+                    DropdownMenu(expanded = categoryMenuOpen, onDismissRequest = { categoryMenuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text(status.label) },
-                            onClick = { viewModel.onStatus(if (f.status == status) null else status); statusMenuOpen = false }
+                            text = { Text("Todas las categorías") },
+                            onClick = { viewModel.onCategory(null); categoryMenuOpen = false }
                         )
+                        state.categoryNames.forEach { name ->
+                            DropdownMenuItem(
+                                text = { Text(name) },
+                                onClick = { viewModel.onCategory(if (f.categoryName == name) null else name); categoryMenuOpen = false }
+                            )
+                        }
                     }
                 }
-            }
-            if (hasFilters) {
-                TextButton(onClick = viewModel::clearFilters) {
-                    Text("Limpiar", style = MaterialTheme.typography.bodySmall, color = Navy)
-                }
-            }
-        }
-
-        if (session != null) {
-            val canIncome = session.can(PermissionCode.REGISTRAR_INGRESOS)
-            val canExpense = session.can(PermissionCode.REGISTRAR_EGRESOS)
-            if (canIncome || canExpense) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (canIncome) {
-                        SecondaryButton("+ Entrada", { onNew("INGRESO") }, Modifier.weight(1f), icon = Icons.Filled.Add)
+                Box {
+                    FilterChip(
+                        selected = f.status != null,
+                        onClick = { statusMenuOpen = true },
+                        label = { Text(f.status?.label ?: "Estado ▾", style = MaterialTheme.typography.bodySmall) },
+                        colors = chipColors
+                    )
+                    DropdownMenu(expanded = statusMenuOpen, onDismissRequest = { statusMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Todos los estados") },
+                            onClick = { viewModel.onStatus(null); statusMenuOpen = false }
+                        )
+                        TransactionStatus.entries.forEach { status ->
+                            DropdownMenuItem(
+                                text = { Text(status.label) },
+                                onClick = { viewModel.onStatus(if (f.status == status) null else status); statusMenuOpen = false }
+                            )
+                        }
                     }
-                    if (canExpense) {
-                        SecondaryButton("− Salida", { onNew("EGRESO") }, Modifier.weight(1f), icon = Icons.Filled.Remove)
+                }
+                if (hasFilters) {
+                    TextButton(onClick = viewModel::clearFilters) {
+                        Text("Limpiar", style = MaterialTheme.typography.bodySmall, color = Navy)
                     }
                 }
             }

@@ -1,4 +1,4 @@
-# Manual de Usuario — Finanzas Iglesia v1.0
+# Manual de Usuario — RAVAD v1.0
 
 Guía práctica para pastores, administradores generales, tesoreros y secretarios de iglesia. Versión **simplificada**: solo **entradas** y **salidas**, filtros compactos y reportes sencillos con firmas.
 
@@ -14,33 +14,29 @@ Guía práctica para pastores, administradores generales, tesoreros y secretario
 ### Instalación paso a paso
 1. Descarga el archivo [`dist/FinanzasIglesia-debug.apk`](../dist/FinanzasIglesia-debug.apk) en tu teléfono (desde GitHub tocando **Download raw file**, o copiándolo por cable USB / tarjeta SD desde una computadora).
 2. Abre la aplicación **Archivos** (o **Mis Archivos**) en tu teléfono y ve a la carpeta **Descargas**.
-3. Toca `FinanzasIglesia-debug.apk`.
+3. Toca `FinanzasIglesia-debug.apk` (el nombre que se muestra al instalar y en el teléfono será **RAVAD**).
 4. Si Android muestra *"Por tu seguridad, tu teléfono no tiene permitido instalar apps desconocidas desde esta fuente"*:
    - Toca **Configuración**.
    - Activa **Confiar en esta fuente** / **Permitir desde esta fuente**.
    - Regresa y toca **Instalar**.
-5. Al finalizar, toca **Abrir**.
+5. Al finalizar, toca **Abrir**. Si ya tenías instalada una versión anterior, puedes instalar directamente encima: el identificador interno no cambió, por lo que se conservan tus datos.
 
 ---
 
-## 2. Primer inicio: asistente de configuración (7 pasos)
+## 2. Primer inicio: registro sencillo
 
-Al abrir la app por primera vez (sin iglesias registradas), verás la pantalla de **Bienvenida**:
-- **Configurar mi iglesia:** crea una iglesia nueva desde cero.
-- **Ya tengo cuenta · Iniciar sesión:** si ya configuraste otra iglesia previamente.
-- **Restaurar respaldo cifrado (`.fibk`):** si estás trasladando los datos desde otro teléfono mediante un archivo de respaldo (también disponible en la pantalla de inicio de sesión).
+Al abrir la app por primera vez (sin cuentas registradas), verás la pantalla de **Bienvenida**:
+- **Crear cuenta / Registrarme:** registro único, en el orden que pides.
+- **Ya tengo cuenta · Iniciar sesión:** si ya configuraste tu cuenta previamente.
+- **Restaurar respaldo cifrado (`.fibk`):** si estás trasladando los datos desde otro teléfono (también disponible en la pantalla de inicio de sesión).
 
-Si eliges **Configurar mi iglesia**, completarás 7 pasos:
-1. **Datos de la iglesia:** nombre, dirección, municipio, departamento de El Salvador, pastor/representante legal y datos de contacto opcionales.
-2. **Administrador general:** nombre completo, usuario (mínimo 4 caracteres en minúsculas, sin espacios), contraseña (mínimo 8 caracteres combinando letras y números) y PIN opcional de 6 dígitos.
-3. **Primer departamento:** nombre (ej. *Administración General*, *Departamento de Jóvenes*) y descripción opcional.
-4. **Secretario/a:** usuario con permisos iniciales de consulta, registro de ingresos, revisión, reportes y sincronización.
-5. **Tesorero/a:** usuario con permisos iniciales de ingresos, egresos, fondos, reportes y sincronización.
-6. **Fondos iniciales:** agrega al menos un fondo con su **saldo inicial real** en USD a la fecha de inicio.
-   > **Importante:** el saldo inicial de un fondo **no se puede editar después de crearlo**. Si necesitas ajustarlo luego, registra una entrada o salida.
-7. **Período financiero inicial:** nombre y rango de fechas en estado **Abierto** (ej. todo el año en curso). Solo se pueden registrar movimientos cuya fecha contable esté dentro de un período abierto.
+El **registro único** se completa en una sola pantalla, con secciones en este orden:
+1. **Datos personales:** nombre completo, usuario (mínimo 4 caracteres en minúsculas, sin espacios), contraseña (mínimo 8 caracteres con letras y números), confirmación de contraseña y PIN opcional de 6 dígitos.
+2. **Iglesia y pastor:** iglesia a la que pertenece (o *Registrar otra iglesia* indicando nombre y pastor) y nombre del pastor/representante.
+3. **Cargo:** administrador general, tesorero/a o secretario/a (con cargo opcional).
+4. **Departamento(s) al que pertenece:** selecciona departamentos existentes o escribe el nombre del nuevo, y el cargo dentro de cada uno. Puedes agregar varios.
 
-Al finalizar, la app inicia sesión automáticamente como **Administrador general**.
+Al crear la cuenta se preparan automáticamente los **fondos iniciales** y un **período financiero abierto** para que puedas registrar entradas y salidas de inmediato. Si perteneces a más de un departamento, al iniciar sesión elegirás con cuál trabajar.
 
 ---
 
@@ -66,12 +62,12 @@ En teléfonos verás una barra inferior con 5 pestañas (**Inicio**, **Movimient
 ### 4.2 Movimientos (Entradas, Salidas, Comprobantes, Correcciones y Anulaciones)
 
 #### Cómo buscar y filtrar sin perder de vista la lista
-- La **búsqueda** es un campo compacto siempre visible (descripción, categoría o fondo); no abre ningún panel que cubra la pantalla.
-- Debajo hay una sola fila de filtros: **Todos**, **Entradas**, **Salidas**, **Categoría ▾** y **Estado ▾**, más **Limpiar** cuando haya filtros activos. Los menús se abren anclados a su chip.
-- Se muestra el total de **Entradas** y **Salidas confirmadas** correspondiente a lo filtrado, y la lista permanece visible debajo.
+- En **Movimientos** verás directamente la lista; en la barra superior solo aparece un **botón de búsqueda** (lupa).
+- Al tocar la lupa se despliega un campo compacto de búsqueda (descripción, categoría o fondo) y una fila de filtros: **Todos**, **Entradas**, **Salidas**, **Categoría ▾** y **Estado ▾**, más **Limpiar** cuando haya filtros activos. Los menús se abren anclados a su chip y **no tapan la lista**.
+- Toca la **✕** de la barra superior para ocultar el buscador y los filtros. Se muestra el total de **Entradas** y **Salidas confirmadas** según lo filtrado.
 
 #### Registrar una entrada o salida
-1. Toca **+ Entrada** o **− Salida** en **Movimientos** (o las acciones rápidas de **Inicio**).
+1. Toca **Registrar entrada** o **Registrar salida** en las acciones rápidas de **Inicio**.
 2. Elige el **tipo** tocando la categoría (entradas: *Ofrendas*, *Donaciones*, *Actividades*, *Diezmos*, *Aportes*, *Otros ingresos*; salidas: *Insumos para actividades*, *Compras*, *Alimentación*, *Materiales*, *Servicios*, *Transporte*, *Mantenimiento*, *Ayuda social*, *Construcción*, *Otros gastos*).
 3. Completa **Monto (USD)**, **Descripción**, **Fecha contable** (dentro de un período abierto) y, si hay varios fondos, el **Fondo**. Opcionalmente **Beneficiario** (en salidas), **N° de comprobante** y **Observaciones**.
 4. **Adjuntar comprobantes:** toca **Adjuntar comprobante (imagen)** para elegir hasta **3 imágenes** (JPG/PNG). Se comprimen y se guardan cifradas en el almacenamiento privado de la app.

@@ -1,4 +1,4 @@
-# FINANZAS IGLESIA — Guía rápida de instalación y uso
+# RAVAD — Guía rápida de instalación y uso
 
 > Consulta la documentación completa por tema:
 > - **Para usuarios finales:** [`MANUAL_USUARIO.md`](MANUAL_USUARIO.md)
@@ -9,21 +9,21 @@
 
 ## 1. Descarga e instalación rápida del APK
 
-- **APK debug listo para pruebas:** [`dist/FinanzasIglesia-debug.apk`](../dist/FinanzasIglesia-debug.apk)
-- **SHA-256:** `150D4DC300810C48B0923435FB98E370DECBFB83C4A631EF4876563AEC246949`
+- **APK debug listo para pruebas:** [`dist/FinanzasIglesia-debug.apk`](../dist/FinanzasIglesia-debug.apk) (18,78 MB, nombre **RAVAD**, icono adaptado)
+- **SHA-256:** `7A44974EA7B26EC901C89FD4A3857B00CE8943729611416D82F4EB0B597BECBC`
 - **Firmado:** esquemas v1 (JAR) y v2 (APK Signature Scheme), verificado con `apksigner`.
 - **Requisitos mínimos:** Android 8.0 (API 26) o superior (`targetSdk = 35`). Sin conexión a Internet.
 
 1. Descarga o copia `dist/FinanzasIglesia-debug.apk` a tu teléfono Android.
 2. Ábrelo desde el gestor de archivos.
 3. Habilita **"Instalar apps desconocidas"** si Android lo solicita para esa app.
-4. Instala y abre **Finanzas Iglesia**.
+4. Instala y abre **RAVAD**.
 
 ## 2. Resumen de uso diario
 
-1. **Configuración inicial (7 pasos):** iglesia, administrador general, departamento, secretario/a, tesorero/a, fondos iniciales y período abierto.
-2. **Registro sencillo:** solo **Entradas** (ofrendas, donaciones) y **Salidas** (insumos para actividades, compras), con hasta 3 comprobantes cifrados; sin transferencias. Salida mayor al saldo requiere autorización del administrador con justificación. Los movimientos confirmados se corrigen (`-C1`, `-C2`) o anulan con motivo, sin borrarse nunca.
-3. **Movimientos:** búsqueda compacta siempre visible y filtros en una sola fila (Todos/Entradas/Salidas, Categoría, Estado) que **no tapan la lista**.
+1. **Primer registro (una sola pantalla):** datos personales (nombre, usuario, contraseña, PIN) → iglesia y pastor → cargo → departamento(s) al que pertenece; fondos y período abierto se crean automáticamente.
+2. **Registro sencillo desde Inicio:** botones *Registrar entrada* y *Registrar salida*; solo **Entradas** (ofrendas, donaciones) y **Salidas** (insumos para actividades, compras), con hasta 3 comprobantes cifrados; sin transferencias. Salida mayor al saldo requiere autorización del administrador con justificación. Los movimientos confirmados se corrigen (`-C1`, `-C2`) o anulan con motivo, sin borrarse nunca.
+3. **Movimientos:** solo un botón de búsqueda; al tocarlo se despliegan el buscador y los filtros (Todos/Entradas/Salidas, Categoría, Estado) sin tapar la lista.
 4. **Fondos:** saldos calculados dinámicamente desde el saldo inicial y los movimientos confirmados.
 5. **Reportes sencillos:** por departamento o generales, con presets Hoy/Semana/Mes/Año o fechas personalizadas; resumen, lista de movimientos y **firmas al final**; exportables a **PDF**, **Excel (`.xlsx`)** y **CSV**.
 6. **Sincronización local:** intercambio cifrado AES-256-GCM entre dos teléfonos en la misma red Wi-Fi o hotspot (puerto `8988`, código de 6 dígitos) con resolución manual de conflictos.

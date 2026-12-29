@@ -46,6 +46,7 @@ fun defaultPermissionsFor(role: UserRole): Set<PermissionCode> = when (role) {
     UserRole.SECRETARIO -> setOf(
         PermissionCode.VER_MOVIMIENTOS,
         PermissionCode.REGISTRAR_INGRESOS,
+        PermissionCode.REGISTRAR_EGRESOS,
         PermissionCode.REVISAR_OPERACIONES,
         PermissionCode.GENERAR_REPORTES,
         PermissionCode.SINCRONIZAR

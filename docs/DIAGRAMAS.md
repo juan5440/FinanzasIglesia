@@ -1,6 +1,6 @@
-# Diagramas actualizados — FINANZAS IGLESIA v1.0
+# Diagramas actualizados — RAVAD v1.0
 
-Documento único de diagramas acordes a la **versión simplificada**: registro solo de **entradas** (ofrendas, donaciones) y **salidas** (insumos para actividades, compras), **sin transferencias en la interfaz**, vista de movimientos con **filtros compactos que no tapan la lista** y **reportes sencillos con firmas al final**.
+Documento único de diagramas acordes a la **versión simplificada**: registro único de primer ingreso (datos personales → iglesia y pastor → cargo → departamentos), registro solo de **entradas** (ofrendas, donaciones) y **salidas** (insumos para actividades, compras), **sin transferencias en la interfaz**, vista de movimientos con **botón de búsqueda plegable que no tapa la lista** y **reportes sencillos con firmas al final**. Nombre visible **RAVAD** con icono adaptado; `applicationId` conservado como `com.finanzasiglesia` para actualizar sin desinstalar.
 
 > Para el detalle técnico de reglas de mezcla, cifrado, numeración y riesgos, ver [`ARQUITECTURA.md`](ARQUITECTURA.md). Para tablas y columnas, ver [`MODELO_ER.md`](MODELO_ER.md).
 
@@ -11,14 +11,14 @@ Documento único de diagramas acordes a la **versión simplificada**: registro s
 ```mermaid
 flowchart TB
     subgraph OFF["Todo funciona sin Internet"]
-        INIT["Asistente de configuración<br/>Iglesia → Admin → Departamento →<br/>Secretario → Tesorero → Fondos → Período"]
+        INIT["Registro único sencillo<br/>Datos personales (nombre, contraseña, PIN) →<br/>Iglesia y pastor → Cargo → Departamento(s)"]
         LOGIN["Inicio de sesión<br/>Contraseña o PIN · 5 intentos · bloqueo temporal"]
         REST["Restaurar respaldo cifrado<br/>también disponible desde Login"]
     end
 
     subgraph TABS["Navegación principal"]
         INI["Inicio<br/>Saldo · Entradas/Salidas del mes · Acciones rápidas"]
-        MOV["Movimientos<br/>Búsqueda compacta + filtros en una fila"]
+        MOV["Movimientos<br/>Botón de búsqueda plegable + filtros"]
         FON["Fondos<br/>Saldos calculados · crear/editar fondos"]
         REP["Reportes<br/>Resumen + movimientos + firmas"]
         MAS["Más<br/>Departamentos · Usuarios · Categorías · Períodos ·<br/>Auditoría · Iglesia · Sync · Respaldos · Perfil · Acerca de"]
@@ -47,8 +47,7 @@ flowchart TB
     INI --> REP
     INI --> MAS
 
-    MOV -->|"+ Entrada / − Salida"| FORM
-    INI -->|"Acciones rápidas"| FORM
+    INI -->|"Registrar entrada / Registrar salida"| FORM
     FORM --> VAL
     VAL -->|"Sin período abierto o sin permiso"| FORM
     VAL --> AUTH
@@ -134,19 +133,18 @@ stateDiagram-v2
 
 ---
 
-## 4. Vista de movimientos: filtros compactos
+## 4. Vista de movimientos: botón de búsqueda plegable
 
 ```mermaid
 flowchart LR
-    A["Búsqueda inline<br/>una línea · siempre visible"] --> C["Filtro de tipo<br/>Todos / Entradas / Salidas"]
-    C --> D["Categoría ▾<br/>menú anclado al chip"]
-    D --> E["Estado ▾<br/>Confirmado / Corregido / Anulado"]
-    E --> F["Limpiar (si hay filtros)"]
-    F --> G["Totales del filtro<br/>Entradas · Salidas confirmadas"]
-    G --> H["Lista de movimientos<br/>LazyColumn siempre visible"]
+    B["Estado normal<br/>solo lista de movimientos"] --> BTN["Botón de búsqueda<br/>en la barra superior"]
+    BTN -->|"Tocar"| EXP["Barra plegable compacta<br/>Campo de búsqueda + filtros:<br/>Todos / Entradas / Salidas · Categoría ▾ · Estado ▾ · Limpiar"]
+    EXP --> TOT["Totales de entradas y salidas<br/>según el filtro"]
+    TOT --> LIST["Lista de movimientos<br/>siempre visible debajo"]
+    EXP -->|"Tocar ✕"| B
 ```
 
-> No se abre ningún panel ni diálogo que cubra la lista. Los menús de categoría y estado se despliegan anclados a su chip y contienen pocas opciones.
+> No hay buscador permanente ni diálogos: los filtros aparecen solo al pulsar el botón y se ocultan al cerrarlo. La lista de movimientos nunca queda tapada. Los botones *Registrar entrada* y *Registrar salida* viven en **Inicio**, no en Movimientos.
 
 ---
 
@@ -192,7 +190,7 @@ flowchart LR
     SP["Splash"] -->|"sin iglesias"| WE["Bienvenida"]
     SP -->|"iglesias · sin sesión"| LO["Inicio de sesión"]
     SP -->|"sesión activa"| IN["Inicio"]
-    WE --> SU["Asistente 7 pasos"] --> IN
+    WE --> SU["Registro único<br/>Datos → Iglesia/pastor → Cargo → Departamentos"] --> IN
     WE --> RE["Registro de usuario"] --> LO
     LO -->|"o restaura respaldo .fibk"| IN
 

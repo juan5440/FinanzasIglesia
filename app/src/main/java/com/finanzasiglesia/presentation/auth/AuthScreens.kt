@@ -113,7 +113,7 @@ fun SplashScreen() {
                     modifier = Modifier.padding(20.dp).size(56.dp)
                 )
             }
-            Text("FINANZAS IGLESIA", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+            Text("RAVAD", style = MaterialTheme.typography.headlineMedium, color = Color.White)
             Text(
                 "Administración financiera local, transparente y trazable",
                 style = MaterialTheme.typography.bodyMedium,
@@ -144,7 +144,7 @@ fun WelcomeScreen(onRegister: () -> Unit, onLogin: () -> Unit) {
                         modifier = Modifier.padding(14.dp).size(38.dp)
                     )
                 }
-                Text("FINANZAS IGLESIA", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                Text("RAVAD", style = MaterialTheme.typography.headlineMedium, color = Color.White)
                 Text(
                     "Control financiero por departamentos separados, con trazabilidad completa y funcionamiento sin Internet.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -153,7 +153,7 @@ fun WelcomeScreen(onRegister: () -> Unit, onLogin: () -> Unit) {
             }
         }
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FeatureRow("1", "Registro sencillo", "Cree su cuenta indicando su iglesia, pastor, cargo y el departamento o departamentos donde sirve.")
+            FeatureRow("1", "Registro sencillo", "Primero sus datos personales (nombre, contraseña y PIN), luego su iglesia y pastor, y finalmente el departamento o departamentos a los que pertenece.")
             FeatureRow("2", "Cuentas separadas por departamento", "Si es secretario/a o tesorero/a en varios departamentos, al iniciar sesión elige a cuál ingresar para mantener sus fondos y movimientos aislados.")
             FeatureRow("3", "Reportes y respaldos", "Reportes en PDF, Excel y CSV; respaldos cifrados; sincronización local entre teléfonos por Wi-Fi.")
             InfoBanner(
@@ -234,7 +234,7 @@ class LoginViewModel @Inject constructor(
 @Composable
 fun LoginScreen(onRegister: () -> Unit, viewModel: LoginViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    AppPage(title = "Iniciar sesión", subtitle = "FINANZAS IGLESIA", scrollable = true) {
+    AppPage(title = "Iniciar sesión", subtitle = "RAVAD", scrollable = true) {
         Surface(color = Navy, shape = RoundedCornerShape(20.dp)) {
             Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Filled.Lock, contentDescription = null, tint = Gold, modifier = Modifier.size(30.dp))

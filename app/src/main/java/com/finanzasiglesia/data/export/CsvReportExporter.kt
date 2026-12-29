@@ -17,7 +17,7 @@ object CsvReportExporter {
         }
         fun blank() = sb.append("\r\n")
 
-        line("FINANZAS IGLESIA - REPORTE FINANCIERO")
+        line("RAVAD - REPORTE FINANCIERO")
         line("Iglesia", report.church.name)
         line("Reporte", report.title)
         line("Alcance", report.scopeLabel)

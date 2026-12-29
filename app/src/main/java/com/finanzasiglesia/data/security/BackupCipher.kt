@@ -38,7 +38,7 @@ object BackupCipher {
     fun decrypt(data: ByteArray, passphrase: CharArray): ByteArray {
         val minSize = MAGIC.size + SALT_BYTES + NONCE_BYTES + 16
         if (data.size < minSize || !data.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
-            throw AppException("El archivo no es un respaldo válido de Finanzas Iglesia o está dañado.")
+            throw AppException("El archivo no es un respaldo válido de RAVAD o está dañado.")
         }
         val salt = data.copyOfRange(MAGIC.size, MAGIC.size + SALT_BYTES)
         val nonce = data.copyOfRange(MAGIC.size + SALT_BYTES, MAGIC.size + SALT_BYTES + NONCE_BYTES)

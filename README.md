@@ -1,19 +1,19 @@
-# FINANZAS IGLESIA
+# RAVAD — Ríos de Agua Viva
 
 Aplicación Android nativa **offline-first** de control financiero interno para iglesias en El Salvador. Kotlin + Jetpack Compose + MVVM/Clean Architecture + Room (SQLite) + Hilt + DataStore. No requiere Internet, cuentas externas ni Firebase para funcionar.
 
-**APK compilado:** [`dist/FinanzasIglesia-debug.apk`](dist/FinanzasIglesia-debug.apk) (`com.finanzasiglesia`, versión `1.0.0-debug`).
+**APK compilado:** [`dist/FinanzasIglesia-debug.apk`](dist/FinanzasIglesia-debug.apk) (`com.finanzasiglesia`, versión `1.0.0-debug`, nombre visible **RAVAD** e icono adaptado desde `RAVAD.png`). El identificador de paquete se conserva para que la actualización se instale sobre la versión anterior sin desinstalar.
 
 ## Qué hace
 
-- **Configuración inicial guiada (7 pasos):** iglesia → administrador general → primer departamento → secretario/a → tesorero/a → fondos iniciales → período financiero.
+- **Primer registro sencillo (una sola pantalla):** datos personales (nombre completo, usuario, contraseña y PIN opcional) → iglesia a la que pertenece y pastor → cargo → departamento(s) al que pertenece. Al crear la cuenta se preparan automáticamente los fondos iniciales y un período abierto.
 - **Registro sencillo de entradas y salidas:**
   - Entradas: ofrendas, donaciones, diezmos, aportes, actividades y otros ingresos.
   - Salidas: insumos para actividades, compras, alimentación, materiales, servicios, transporte, mantenimiento, ayuda social, construcción y otros gastos.
   - No hay registro de transferencias en la interfaz (la iglesia no las utiliza); el dominio las conserva solo para compatibilidad con datos históricos y respaldos.
   - Comprobantes fotográficos cifrados (AES-256-GCM con clave de Android Keystore), número de recibo, beneficiario y observaciones.
   - Egresos mayores al saldo disponible requieren autorización especial del administrador general con justificación.
-- **Vista de movimientos cómoda:** búsqueda compacta siempre visible, filtros en una sola fila (Todos/Entradas/Salidas, Categoría, Estado) que **no tapan la lista**, y totales de entradas/salidas según el filtro.
+- **Vista de movimientos cómoda:** solo un **botón de búsqueda** en la barra superior; al tocarlo se despliegan el campo de búsqueda y los filtros compactos (Todos/Entradas/Salidas, Categoría, Estado), sin tapar la lista. Los botones *Registrar entrada* y *Registrar salida* están en **Inicio**.
 - **Sin borrado silencioso:** las correcciones conservan el original (`CORREGIDO`) y crean un reemplazo enlazado; las anulaciones quedan visibles (`ANULADO`) con motivo, usuario y fecha. Cada acción relevante se registra en auditoría.
 - **Multi-iglesia con aislamiento estricto**, roles `ADMIN_GENERAL`, `TESORERO` y `SECRETARIO`, permisos configurables validados en el dominio, departamentos, fondos, categorías y períodos financieros.
 - **Reportes sencillos** por departamento o generales, con presets diario/semanal/mensual/anual o rango de fechas: encabezado, resumen (saldo inicial, entradas, salidas, saldo final), movimientos y **firmas al final** (Elaborado por, Revisado por, Autorizado por) más nota legal. Exportación real a **PDF** (`PdfDocument`), **Excel `.xlsx`** (OOXML propio) y **CSV** (UTF-8 con BOM y `;`), mediante el selector de archivos del sistema.
@@ -30,13 +30,13 @@ Aplicación Android nativa **offline-first** de control financiero interno para 
 
 ```mermaid
 flowchart TB
-    INI["Asistente de 7 pasos → Login<br/>(o restaurar respaldo .fibk desde Login)"] --> TAB["Inicio · Movimientos · Fondos · Reportes · Más"]
-    TAB -->|"Entrada o Salida"| FORM["Formulario simple<br/>Categoría · Monto · Descripción · Fecha · Comprobante"]
+    INI["Registro único: datos personales → iglesia/pastor<br/>→ cargo → departamentos → Login<br/>(o restaurar respaldo .fibk desde Login)"] --> TAB["Inicio · Movimientos · Fondos · Reportes · Más"]
+    TAB -->|"Registrar entrada / Registrar salida"| FORM["Formulario simple<br/>Categoría · Monto · Descripción · Fecha · Comprobante"]
     FORM --> VAL["Validaciones de dominio<br/>Permiso · Iglesia/Departamento · Período abierto · Saldo"]
     VAL -->|"Salida > saldo"| AUTH["Autorización del Administrador general<br/>+ justificación"]
     VAL --> SAVE["Room: movimiento CONFIRMADO + contador +<br/>comprobante cifrado (Keystore) + auditoría"]
     AUTH --> SAVE
-    SAVE --> MOV["Movimientos: búsqueda compacta + filtros<br/>en una fila, lista siempre visible"]
+    SAVE --> MOV["Movimientos: botón de búsqueda plegable<br/>despliega búsqueda y filtros sin tapar la lista"]
     TAB --> REP["Reporte sencillo<br/>Resumen + movimientos + FIRMAS AL FINAL"]
     REP --> EXP["PDF · Excel .xlsx · CSV"]
     TAB --> SYNC["Sincronización local cifrada<br/>Wi-Fi · TCP :8988 · código 6 dígitos"]
@@ -71,7 +71,7 @@ gradle.bat -p "C:\Users\Juan Gabriel Soto\FinanzasIglesia" assembleDebug testDeb
 
 El APK debug se genera en `app\build\outputs\apk\debug\app-debug.apk` y una copia en `dist\FinanzasIglesia-debug.apk`.
 
-**Estado verificado en este entorno:** `assembleDebug` y `testDebugUnitTest` ejecutados correctamente; **54 pruebas unitarias, 0 fallos** (dinero, fechas, política de credenciales, cifrado de respaldos, comprobantes, hasher, planificador de mezcla, protocolo de sincronización, constructor de reportes, permisos/aislamiento, casos de uso de registro y exportadores CSV/XLSX). El APK firmado en modo debug pasa `apksigner verify --min-sdk-version 18` (esquemas v1 y v2); SHA-256 `150D4DC300810C48B0923435FB98E370DECBFB83C4A631EF4876563AEC246949`.
+**Estado verificado en este entorno:** `assembleDebug` y `testDebugUnitTest` ejecutados correctamente; **54 pruebas unitarias, 0 fallos** (dinero, fechas, política de credenciales, cifrado de respaldos, comprobantes, hasher, planificador de mezcla, protocolo de sincronización, constructor de reportes, permisos/aislamiento, casos de uso de registro y exportadores CSV/XLSX). El APK firmado en modo debug pasa `apksigner verify --min-sdk-version 18` (esquemas v1 y v2); SHA-256 `7A44974EA7B26EC901C89FD4A3857B00CE8943729611416D82F4EB0B597BECBC`.
 
 **No se ejecutó en un dispositivo físico ni con pruebas instrumentadas** por falta de hardware/emulador en este entorno; la validación funcional en pantalla y la sincronización entre dos teléfonos reales quedan pendientes de probar en dispositivo.
 

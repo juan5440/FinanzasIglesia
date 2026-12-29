@@ -185,7 +185,7 @@ class RegistrationAndDepartmentIsolationTest {
         assertNull(pendingSelection.activeDepartmentId)
         assertEquals(2, pendingSelection.accessibleDepartments.size)
 
-        // Al elegir Jóvenes (Secretario/a): no tiene permisos de egreso/fondos.
+        // Al elegir Jóvenes (Secretario/a): puede registrar entradas y salidas, pero no administrar fondos.
         val inJovenes = SessionBuilder.assembleSession(
             user = user, church = church, permissionCodes = secCodes,
             memberships = memberships, departments = listOf(d1, d2),
@@ -193,7 +193,7 @@ class RegistrationAndDepartmentIsolationTest {
         )
         assertEquals("d1", inJovenes.activeDepartmentId)
         assertEquals(UserRole.SECRETARIO, inJovenes.effectiveRole)
-        assertFalse(inJovenes.can(PermissionCode.REGISTRAR_EGRESOS))
+        assertTrue(inJovenes.can(PermissionCode.REGISTRAR_EGRESOS))
         assertFalse(inJovenes.can(PermissionCode.ADMINISTRAR_FONDOS))
         assertEquals(setOf("d1"), inJovenes.scopedDepartmentIds)
 

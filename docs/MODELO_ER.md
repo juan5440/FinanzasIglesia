@@ -1,4 +1,4 @@
-# Modelo entidad-relación — FINANZAS IGLESIA
+# Modelo entidad-relación — RAVAD
 
 Base: SQLite gestionada por Room. Todos los IDs son UUID en `TEXT`. Las fechas son `INTEGER` (epoch millis). Los montos son `INTEGER` en centavos de USD. Los estados y tipos son `TEXT` con valores de enum controlados por la capa de dominio.
 

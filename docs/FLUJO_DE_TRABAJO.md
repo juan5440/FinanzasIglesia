@@ -1,4 +1,4 @@
-# Estructura y Flujo de Trabajo — Finanzas Iglesia v1.0
+# Estructura y Flujo de Trabajo — RAVAD v1.0
 
 Este documento describe el **flujo operativo de negocio** (versión simplificada: solo entradas y salidas, filtros compactos y reportes con firmas) y el **flujo técnico y de desarrollo**.
 
@@ -12,7 +12,7 @@ Este documento describe el **flujo operativo de negocio** (versión simplificada
 flowchart TD
     START([Abrir app]) --> CHECK{¿Existe iglesia?}
     CHECK -->|No| WEL[Bienvenida]
-    WEL -->|Nueva iglesia| WIZ[Asistente 7 pasos]
+    WEL -->|Registrarse| WIZ["Registro único<br/>Datos personales → Iglesia y pastor →<br/>Cargo → Departamentos"]
     WEL -->|Restaurar .fibk| RES1[Restaurar respaldo desde Bienvenida]
     CHECK -->|Sí · sin sesión| LOG[Login usuario / contraseña o PIN]
     LOG -->|Restaurar .fibk| RES2[Restaurar respaldo desde Login]
@@ -21,9 +21,9 @@ flowchart TD
     RES1 --> LOG
     RES2 --> LOG
 
-    DASH --> MOV[Movimientos<br/>búsqueda compacta + filtros en una fila]
-    DASH --> FORM[Registrar Entrada o Salida]
-    MOV --> FORM
+    DASH --> MOV[Movimientos<br/>botón de búsqueda plegable + lista]
+    DASH -->|"Registrar entrada / Registrar salida"| FORM[Formulario simple de Entrada o Salida]
+    MOV --> DET[Detalle de movimiento]
     FORM --> VAL{¿Período abierto,<br/>permiso y saldo OK?}
     VAL -->|Egreso > saldo| OVER{¿Admin autoriza<br/>sobregiro con justificación?}
     OVER -->|No| ERR[Rechazar operación]
@@ -31,7 +31,6 @@ flowchart TD
     VAL -->|Sí| SAVE
 
     SAVE --> MOV
-    MOV --> DET[Detalle de movimiento]
     DET -->|Corregir| COR[Original = CORREGIDO<br/>Nuevo = CONFIRMADO -C1]
     DET -->|Anular| ANU[Estado = ANULADO<br/>Conserva historial y motivo]
 

@@ -1,14 +1,16 @@
-# FINANZAS IGLESIA — Arquitectura técnica
+# RAVAD — Arquitectura técnica
 
 > Documentación técnica de la **versión 1.0 implementada**. Los diagramas completos y actualizados están en [`DIAGRAMAS.md`](DIAGRAMAS.md); el detalle de tablas en [`MODELO_ER.md`](MODELO_ER.md).
 
 ## 1. Resumen ejecutivo
 
-FINANZAS IGLESIA es una aplicación Android nativa, **offline-first**, para el control financiero interno de iglesias en El Salvador. Cada iglesia es un tenant lógico aislado. La app no requiere Internet para operar: autenticación, datos, comprobantes, reportes, respaldos y sincronización local funcionan en la red local o en el propio dispositivo.
+RAVAD es una aplicación Android nativa, **offline-first**, para el control financiero interno de iglesias en El Salvador. Cada iglesia es un tenant lógico aislado. La app no requiere Internet para operar: autenticación, datos, comprobantes, reportes, respaldos y sincronización local funcionan en la red local o en el propio dispositivo.
 
 La app es un sistema de **control financiero interno** (libro de entradas, salidas, movimientos, fondos y comprobantes). No sustituye la contabilidad formal ni garantiza por sí sola el cumplimiento tributario salvadoreño; se diseña para exportar información ordenada que un contador autorizado pueda revisar.
 
-**Simplificación de uso (versión 1.0):** la interfaz se limita a **entradas** (principalmente ofrendas y donaciones) y **salidas** (principalmente compra de insumos para actividades y compras). No se ofrece registro de transferencias en la interfaz porque la iglesia no las utiliza; el dominio y la base conservan el tipo por compatibilidad con datos y respaldos. La vista de movimientos usa una barra de búsqueda compacta siempre visible y filtros en una sola fila (tipo, categoría, estado) sin diálogos ni paneles que tapen la lista. Los reportes muestran encabezado, resumen de cuatro cifras, lista de movimientos y **firmas al final** (elaborado, revisado, autorizado) más la nota legal; lo mismo se exporta a PDF, Excel y CSV.
+**Simplificación de uso (versión 1.0, marca RAVAD):** el **primer registro** es una sola pantalla ordenada como *datos personales (nombre completo, usuario, contraseña, PIN) → iglesia a la que pertenece y pastor → cargo → departamento(s)*, y crea automáticamente fondos y período abierto. La interfaz se limita a **entradas** (principalmente ofrendas y donaciones) y **salidas** (principalmente compra de insumos para actividades y compras); los botones *Registrar entrada* y *Registrar salida* están en **Inicio** (ambos disponibles también para `SECRETARIO`). No se ofrece registro de transferencias porque la iglesia no las utiliza; el dominio y la base conservan el tipo por compatibilidad con datos y respaldos. La vista de movimientos muestra solo un **botón de búsqueda** que despliega el campo y los filtros (tipo, categoría, estado) sin diálogos ni paneles que tapen la lista. Los reportes muestran encabezado, resumen de cuatro cifras, lista de movimientos y **firmas al final** (elaborado, revisado, autorizado) más la nota legal; lo mismo se exporta a PDF, Excel y CSV.
+
+**Identidad de la app:** nombre visible **RAVAD**, icono adaptado desde `RAVAD.png` (PNG por densidad + icono adaptativo con zona segura), `applicationId = com.finanzasiglesia` sin cambios para que la actualización se instale sobre la versión anterior sin desinstalar ni perder datos.
 
 ### Decisiones transversales
 
@@ -296,7 +298,7 @@ flowchart LR
     S[Splash] -->|sin iglesias| W[Bienvenida]
     S -->|iglesias · sin sesión| L[Inicio de sesión / Restaurar .fibk]
     S -->|sesión activa| D[Inicio]
-    W --> SU[Asistente 7 pasos] --> D
+    W --> SU[Registro único sencillo] --> D
     W --> REG[Registro de usuario] --> L
     L --> D
     D --> T[Movimientos · filtros compactos]
@@ -316,7 +318,7 @@ flowchart LR
 ```
 
 - En pantallas compactas: barra de navegación inferior con **Inicio, Movimientos, Fondos, Reportes, Más**; en pantallas anchas (≥ 600 dp), riel lateral.
-- **No existe ruta ni botón de transferencias**: el registro se limita a Entrada y Salida desde Inicio y Movimientos.
+- **No existe ruta ni botón de transferencias**: el registro se limita a *Registrar entrada* y *Registrar salida* desde **Inicio**. Movimientos solo tiene el botón de búsqueda plegable y la lista.
 - Las acciones sensibles se ocultan o deshabilitan según permisos; además los casos de uso vuelven a validar el permiso (defensa en profundidad).
 
 ---
@@ -326,7 +328,7 @@ flowchart LR
 | Etapa | Alcance entregado | Verificación |
 |---|---|---|
 | 1 | Proyecto Android, Gradle 8.9, Compose, Room, Hilt, navegación, tema, utilidades | `assembleDebug` exitoso |
-| 2 | Asistente de 7 pasos, iglesias, roles/permisos, usuarios, login, PIN, bloqueo y sesión | Pruebas de credenciales, aislamiento y autenticación |
+| 2 | Registro único (datos personales → iglesia/pastor → cargo → departamentos), roles/permisos, login, PIN, bloqueo y sesión | Pruebas de credenciales, aislamiento y autenticación |
 | 3 | Departamentos, miembros, fondos, categorías y períodos financieros | Pruebas de aislamiento por iglesia/departamento |
 | 4 | **Entradas y salidas** (sin transferencias en UI), comprobantes cifrados, sobregiro autorizado | Pruebas de registro y autorización |
 | 5 | Saldos calculados, historial con filtros compactos, detalle, correcciones, anulaciones, auditoría | Pruebas de casos de uso y trazabilidad |

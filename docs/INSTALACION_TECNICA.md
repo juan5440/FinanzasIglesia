@@ -1,6 +1,6 @@
-# Documentación Técnica de Instalación y Compilación — Finanzas Iglesia v1.0
+# Documentación Técnica de Instalación y Compilación — RAVAD v1.0
 
-Guía técnica para preparar el entorno, compilar, probar, verificar y distribuir **Finanzas Iglesia**.
+Guía técnica para preparar el entorno, compilar, probar, verificar y distribuir **RAVAD**.
 
 ---
 
@@ -79,7 +79,7 @@ Guía técnica para preparar el entorno, compilar, probar, verificar y distribui
 ```
 - Salida: `app/build/outputs/apk/debug/app-debug.apk`
 - Copia distribuible: [`dist/FinanzasIglesia-debug.apk`](../dist/FinanzasIglesia-debug.apk)
-- SHA-256 verificado: `150D4DC300810C48B0923435FB98E370DECBFB83C4A631EF4876563AEC246949`
+- SHA-256 verificado: `7A44974EA7B26EC901C89FD4A3857B00CE8943729611416D82F4EB0B597BECBC`
 - Firma debug verificada con `apksigner verify --min-sdk-version 18` (esquemas **v1 y v2** habilitados en `signingConfigs.debug`).
 
 ### Verificar código + compilar en un solo paso
@@ -121,7 +121,13 @@ adb install -r dist/FinanzasIglesia-debug.apk
 
 ---
 
-## 7. Estado de validación
+## 7. Identidad visual y nombre
+
+- Nombre visible (`@string/app_name`): **RAVAD**; se muestra también en Splash, Bienvenida, Login, Acerca de y encabezados/pies de PDF y CSV.
+- Icono: adaptado desde `C:\Users\Juan Gabriel Soto\Pictures\fotos_iglesia\RAVAD.png` a `res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher*.png` (icono cuadrado con fondo blanco) y `res/drawable/ic_launcher_foreground.png` (icono adaptativo con el arte dentro de la zona segura central y fondo blanco).
+- `applicationId = com.finanzasiglesia` **sin cambios**: permite actualizar sobre una instalación previa sin desinstalar ni perder la base local.
+
+## 8. Estado de validación
 
 - Compilación `assembleDebug` y pruebas `testDebugUnitTest`: **ejecutadas y aprobadas en este entorno**.
 - **No se ejecutó en dispositivo físico ni se corrieron pruebas instrumentadas**; queda pendiente la validación interactiva y de sincronización entre dos teléfonos reales.

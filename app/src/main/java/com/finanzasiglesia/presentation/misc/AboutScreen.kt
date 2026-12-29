@@ -26,11 +26,11 @@ import com.finanzasiglesia.util.Constants
 fun AboutScreen(onBack: () -> Unit) {
     AppPage(
         title = "Acerca de la aplicación",
-        subtitle = "FINANZAS IGLESIA",
+        subtitle = "RAVAD",
         onBack = onBack
     ) {
         AppCard {
-            Text("FINANZAS IGLESIA", style = MaterialTheme.typography.titleLarge, color = Navy)
+            Text("RAVAD", style = MaterialTheme.typography.titleLarge, color = Navy)
             LabelValue("Versión", BuildConfig.VERSION_NAME, bold = true)
             LabelValue("Paquete", BuildConfig.APPLICATION_ID)
             LabelValue("Moneda", "Dólar de los Estados Unidos (USD)")
